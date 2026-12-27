@@ -9,7 +9,6 @@ from __future__ import annotations
 import sys
 
 import torch
-import torch.nn.functional as F
 from torch.overrides import TorchFunctionMode
 
 from .attn import attn_forward
@@ -101,4 +100,4 @@ def neuron_state(attn, h, pos, qn, kn) -> dict:
     score_n, lp_n = forward_with_scores(attn, h, pos)
     score_s, lp_s = forward_with_scores(attn, h, pos, qn, kn)
     return {"score_n": score_n, "lp_n": lp_n, "score_s": score_s, "lp_s": lp_s,
-            "zq": F.relu(qn.last_pre), "zk": F.relu(kn.last_pre)}
+            "zq": qn.activate(qn.last_pre), "zk": kn.activate(kn.last_pre)}

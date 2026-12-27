@@ -139,11 +139,16 @@ class Adam:
 
 
 def folded(mod):
-    """A copy with the full reader W = U P: the same function, the full reader's parameters."""
+    """A copy with the full reader W = U P: the same function, the full reader's parameters.
+    The activation (relu or jump, with a jump module's buffers) is carried over."""
     from qkn.neurons import HeadNeurons
-    out = HeadNeurons(mod.d_model, mod.n_heads, mod.head_dim, mod.n_neurons)
+    act = getattr(mod, "act", "relu")
+    out = HeadNeurons(mod.d_model, mod.n_heads, mod.head_dim, mod.n_neurons, mod.gain_min, mod.gain_max, act=act,
+                      jump_eps=getattr(mod, "jump_eps", None))
     with torch.no_grad():
         out.W.copy_(mod.W); out.b.copy_(mod.b); out.D.copy_(mod.D); out.g.copy_(mod.g)
+        if act == "jump":
+            out.jump_width.copy_(mod.jump_width); out.u_shift.copy_(mod.u_shift)
     return out
 
 

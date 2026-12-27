@@ -7,6 +7,13 @@ A bias-free ``nn.Linear(d_model, n_heads * head_dim)`` is replaced by, per head,
 
 There is no decoder bias and no linear skip path, so every query or key vector is a
 sum of the write directions of the neurons that fired.
+
+Two optional training features, both off by default:
+
+pin    each neuron's ``W x`` is standardised (mean 0, variance 1 over tokens) before its bias.
+       ``HeadNeurons.folded`` turns the result into plain neurons, and that is what gets saved.
+jump   the activation is ``z = ReLU(u) * [u > theta]`` with ``u`` the pre-bias value and ``theta = -b``,
+       so a neuron that is on passes all of ``u`` instead of ``u - theta``.
 """
 from __future__ import annotations
 
@@ -15,6 +22,36 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+PIN_EPS, PIN_MOMENTUM = 1e-5, 0.05
+# Default width of the window around the threshold in which a token gives the threshold a gradient, in units
+# of each neuron's own spread (standard deviation of u over the calibration tokens). Chosen by argument, not
+# tuned: for a Gaussian u at a 7% firing rate a window of 0.1 holds 1.3% of tokens, about 110 of an 8 x 1,024
+# batch, while the firing rate changes by only 0.7 points either way across it.
+JUMP_EPS = 0.1
+
+
+class JumpReLU(torch.autograd.Function):
+    """z = ReLU(u) * H(u - theta), with the threshold pseudo-gradient of JumpReLU SAEs (Rajamanoharan et al. 2024):
+
+        dz/du = 1 where the neuron is on, dz/dtheta = -(theta / eps) * [|u - theta| < eps / 2]
+
+    theta / eps is the jump's height over the window's width. Below zero the ReLU leaves no jump, so a
+    negative theta gets no gradient (the formula alone would give it one of the wrong sign).
+    u: (..., heads, neurons); theta, eps: (heads, neurons).
+    """
+
+    @staticmethod
+    def forward(ctx, u, theta, eps):
+        gap = u - theta
+        on = (gap > 0) & (u > 0)
+        ctx.save_for_backward(on, gap.abs() < eps / 2, theta, eps)
+        return torch.where(on, u, torch.zeros_like(u))
+
+    @staticmethod
+    def backward(ctx, grad):
+        on, near, theta, eps = ctx.saved_tensors
+        return grad * on, (grad * near).sum_to_size(theta.shape) * -(F.relu(theta) / eps), None
+
 
 class HeadNeurons(nn.Module):
     """Unfactored neurons: each head has its own full encoder ``W`` (n_neurons x d_model).
@@ -22,8 +59,12 @@ class HeadNeurons(nn.Module):
 
     def __init__(self, d_model: int, n_heads: int, head_dim: int, n_neurons: int,
                  gain_min: float = 0.8, gain_max: float = 2.5, enc_rank: int | None = None,
-                 freeze_proj: bool = False):
+                 freeze_proj: bool = False, pin: bool = False, act: str = "relu", jump_eps: float | None = None):
         super().__init__()
+        if act not in ("relu", "jump"):
+            raise ValueError(f"act must be relu or jump, got {act}")
+        if jump_eps is not None and not jump_eps > 0:
+            raise ValueError(f"jump_eps must be positive, got {jump_eps}")
         self.d_model, self.n_heads, self.head_dim, self.n_neurons = d_model, n_heads, head_dim, n_neurons
         self.gain_min, self.gain_max = gain_min, gain_max
         self.enc_rank, self.freeze_proj = enc_rank, freeze_proj
@@ -32,6 +73,18 @@ class HeadNeurons(nn.Module):
         self.D = nn.Parameter(torch.randn(n_heads, n_neurons, head_dim))
         self.g = nn.Parameter(torch.ones(n_heads, head_dim))
         self.last_pre: torch.Tensor | None = None  # (..., n_heads, n_neurons), kept for the rate penalty
+        self.pin, self.act = pin, act
+        if pin:  # running statistics of W x, used in eval mode
+            self.register_buffer("pin_mean", torch.zeros(n_heads, n_neurons))
+            self.register_buffer("pin_var", torch.ones(n_heads, n_neurons))
+        if act == "jump":
+            self.jump_eps = JUMP_EPS if jump_eps is None else jump_eps  # in spreads of u; jump_width is in units of u
+            self.register_buffer("jump_width", torch.full((n_heads, n_neurons), float(self.jump_eps)))
+            # u = W x + u_shift. Zero, except in a folded pinned module: there u has its mean taken off, which the
+            # bias cannot absorb because a jump neuron outputs u itself.
+            self.register_buffer("u_shift", torch.zeros(n_heads, n_neurons))
+
+    encoder_name = "W"  # the parameter whose rows are the neurons' read weights
 
     def _make_encoder(self) -> None:
         if self.freeze_proj:
@@ -42,10 +95,44 @@ class HeadNeurons(nn.Module):
         """Encoder parameters that are trained."""
         return [self.W]
 
-    def pre(self, x: torch.Tensor) -> torch.Tensor:
+    def _linear(self, x: torch.Tensor, b: torch.Tensor | None = None) -> torch.Tensor:
+        """W x, or W x + b."""
         # neurons stay in their own dtype (float32) even if the frozen model runs in half precision
         w = self.W.reshape(self.n_heads * self.n_neurons, self.d_model)
-        return F.linear(x.to(w.dtype), w, self.b.reshape(-1)).unflatten(-1, (self.n_heads, self.n_neurons))
+        b = None if b is None else b.reshape(-1)
+        return F.linear(x.to(w.dtype), w, b).unflatten(-1, (self.n_heads, self.n_neurons))
+
+    def signal(self, x: torch.Tensor) -> torch.Tensor:
+        """The pre-bias value u: W x, standardised per neuron when pinning is on.
+
+        In training mode a pinned module uses this batch's statistics over every token except position 0 of each
+        sequence (an outlier), lets gradients through them, and updates the running ones. Eval mode uses those.
+        """
+        u = self._linear(x)
+        if self.pin:
+            mean, var = self.pin_mean, self.pin_var
+            if self.training:
+                if u.dim() != 4 or u.shape[1] < 2:
+                    raise ValueError("pinned neurons in training mode need (batch, sequence, d_model) inputs, so that "
+                                     "position 0 can be left out; call .eval() to use the running statistics")
+                rest = u[:, 1:]
+                mean, var = rest.mean((0, 1)), rest.var((0, 1), unbiased=False)
+                with torch.no_grad():
+                    self.pin_mean.lerp_(mean, PIN_MOMENTUM)
+                    self.pin_var.lerp_(var, PIN_MOMENTUM)
+            return (u - mean) / (var + PIN_EPS).sqrt()
+        return u + self.u_shift if self.act == "jump" else u
+
+    def pre(self, x: torch.Tensor) -> torch.Tensor:
+        """u + b: the neuron fires where this is positive."""
+        if self.pin or self.act == "jump":
+            return self.signal(x) + self.b
+        return self._linear(x, self.b)
+
+    def activate(self, pre: torch.Tensor) -> torch.Tensor:
+        """Activations z from a ``pre()`` or ``last_pre`` value, for analysis (gives a jump threshold no gradient)."""
+        z = F.relu(pre)
+        return z if self.act == "relu" else torch.where(pre > 0, F.relu(pre - self.b), z)
 
     def directions(self) -> torch.Tensor:
         """Write directions d_a = g * D_a, shape (n_heads, n_neurons, head_dim)."""
@@ -53,10 +140,57 @@ class HeadNeurons(nn.Module):
         return F.normalize(self.D, dim=-1) * g[:, None, :]
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        pre = self.pre(x)
+        if self.act == "jump":
+            u = self.signal(x)
+            pre, z = u + self.b, JumpReLU.apply(u, -self.b, self.jump_width)
+        else:
+            pre = self.pre(x)
+            z = F.relu(pre)
         self.last_pre = pre
-        out = torch.einsum("...hn,hnk->...hk", F.relu(pre), self.directions())
+        out = torch.einsum("...hn,hnk->...hk", z, self.directions())
         return out.flatten(-2).to(x.dtype)
+
+    @torch.no_grad()
+    def calibrate(self, x: torch.Tensor, rate: float) -> None:
+        """Set each bias so the neuron fires on ``rate`` of the calibration tokens x (n_tokens, d_model). A pinned
+        module's running statistics, and a jump module's window widths, are set from the same tokens first.
+        x should hold no document-first tokens (train.py skips the first 16 positions)."""
+        def over_tokens(f):  # on the CPU, because the result is large
+            return torch.cat([f(c.to(self.b)).cpu() for c in x.split(4096)])
+
+        was_training = self.training
+        self.eval()
+        self.b.zero_()
+        if self.pin:
+            u = over_tokens(self._linear)
+            self.pin_mean.copy_(u.mean(0))
+            self.pin_var.copy_(u.var(0, unbiased=False))
+            del u
+        u = over_tokens(self.pre)
+        if self.act == "jump":
+            self.jump_width.copy_(self.jump_eps * u.std(0, unbiased=False).clamp_min(1e-6))
+        self.b.copy_((-torch.quantile(u.float(), 1.0 - rate, dim=0)).to(self.b))
+        self.train(was_training)
+
+    @torch.no_grad()
+    def folded(self) -> "HeadNeurons":
+        """The same eval-mode function without pinning: a new plain module, or this one if it is not pinned.
+
+        W <- W / std, and b <- b - mean / std. With the jump activation the threshold stays as it is and
+        -mean / std goes into ``u_shift`` instead."""
+        if not self.pin:
+            return self
+        with torch.device("meta"):  # no random numbers drawn
+            new = type(self)(self.d_model, self.n_heads, self.head_dim, self.n_neurons, self.gain_min, self.gain_max,
+                             self.enc_rank, self.freeze_proj, act=self.act, jump_eps=getattr(self, "jump_eps", None))
+        new = new.to(self.b.dtype).to_empty(device=self.b.device)
+        std = (self.pin_var + PIN_EPS).sqrt()
+        state = {k: v for k, v in self.state_dict().items() if not k.startswith("pin_")}
+        state[self.encoder_name] = state[self.encoder_name] / std[..., None]
+        offset = "u_shift" if self.act == "jump" else "b"
+        state[offset] = state[offset] - self.pin_mean / std
+        new.load_state_dict(state)
+        return new.train(self.training)
 
 
 class FactoredHeadNeurons(HeadNeurons):
@@ -67,6 +201,8 @@ class FactoredHeadNeurons(HeadNeurons):
     ``freeze_proj`` the projection ``P`` keeps its initial value (it is still stored and
     counted). ``W`` is available read-only as the effective encoder ``U @ P``.
     """
+
+    encoder_name = "U"
 
     def _make_encoder(self) -> None:
         R = self.enc_rank
@@ -83,20 +219,24 @@ class FactoredHeadNeurons(HeadNeurons):
     def encoder_params(self) -> list[nn.Parameter]:
         return [self.U] if self.freeze_proj else [self.U, self.P]
 
-    def pre(self, x: torch.Tensor) -> torch.Tensor:
+    def _linear(self, x: torch.Tensor, b: torch.Tensor | None = None) -> torch.Tensor:
         R = self.enc_rank
         p = F.linear(x.to(self.P.dtype), self.P.reshape(self.n_heads * R, self.d_model)).unflatten(-1, (self.n_heads, R))
-        return torch.einsum("...hr,hnr->...hn", p, self.U) + self.b
+        u = torch.einsum("...hr,hnr->...hn", p, self.U)
+        return u if b is None else u + b
 
 
 def make_neurons(d_model: int, n_heads: int, head_dim: int, n_neurons: int, enc_rank: int | None = None,
-                 freeze_proj: bool = False) -> HeadNeurons:
+                 freeze_proj: bool = False, pin: bool = False, act: str = "relu",
+                 jump_eps: float | None = None) -> HeadNeurons:
     """HeadNeurons, or FactoredHeadNeurons when ``enc_rank`` is given."""
+    extra = dict(pin=pin, act=act, jump_eps=jump_eps)
     if enc_rank is None:
         if freeze_proj:
             raise ValueError("freeze_proj needs a factored encoder (enc_rank)")
-        return HeadNeurons(d_model, n_heads, head_dim, n_neurons)
-    return FactoredHeadNeurons(d_model, n_heads, head_dim, n_neurons, enc_rank=enc_rank, freeze_proj=freeze_proj)
+        return HeadNeurons(d_model, n_heads, head_dim, n_neurons, **extra)
+    return FactoredHeadNeurons(d_model, n_heads, head_dim, n_neurons, enc_rank=enc_rank, freeze_proj=freeze_proj,
+                               **extra)
 
 
 def firing_rate_st(pre: torch.Tensor) -> torch.Tensor:
@@ -172,7 +312,8 @@ def init_split_sign_ica(qn: HeadNeurons, kn: HeadNeurons, q_weight: torch.Tensor
     fills its own rows of U.
 
     If ``rate`` is given, each bias is then set so the neuron fires on that fraction of
-    the calibration tokens (this is where exactness ends and training begins).
+    the calibration tokens (this is where exactness ends and training begins); see
+    ``HeadNeurons.calibrate``, which also fills a pinned module's running statistics.
     ``x_calib`` is (n_tokens, d_model): inputs to the attention block.
 
     Returns {"n_bases": m, "basis_similarity": per basis b >= 1, the per-key-head median
@@ -274,11 +415,8 @@ def init_split_sign_ica(qn: HeadNeurons, kn: HeadNeurons, q_weight: torch.Tensor
                 write(qn, i, Ab.T[keep], Ub[keep], Pq, b)
 
     if rate is not None:
-        xc = x_calib.to(qn.b)
         for mod in (qn, kn):
-            pre = torch.cat([mod.pre(c) for c in xc.split(4096)])
-            thr = torch.quantile(pre.float().cpu(), 1.0 - rate, dim=0)
-            mod.b.copy_((-thr).to(mod.b))
+            mod.calibrate(x_calib, rate)
     return info
 
 

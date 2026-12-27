@@ -25,7 +25,6 @@ from pathlib import Path
 
 import numpy as np
 import torch
-import torch.nn.functional as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -68,13 +67,18 @@ def with_rank(mod: HeadNeurons, rank: int, C: torch.Tensor | None = None) -> Hea
 
 
 def keep(mod: HeadNeurons, idx: torch.Tensor | None, W: torch.Tensor | None = None) -> HeadNeurons:
-    """A copy with only the neurons idx (n_heads, N) of each head (all if None), and encoder W if given."""
+    """A copy with only the neurons idx (n_heads, N) of each head (all if None), and encoder W if given.
+    The activation (relu or jump, with a jump module's per-neuron buffers) is carried over."""
     if idx is None:
         idx = torch.arange(mod.n_neurons).expand(mod.n_heads, -1)
-    new = HeadNeurons(mod.d_model, mod.n_heads, mod.head_dim, idx.shape[1], mod.gain_min, mod.gain_max)
+    act = getattr(mod, "act", "relu")
+    new = HeadNeurons(mod.d_model, mod.n_heads, mod.head_dim, idx.shape[1], mod.gain_min, mod.gain_max, act=act,
+                      jump_eps=getattr(mod, "jump_eps", None))
     heads = torch.arange(mod.n_heads)[:, None]
     new.W.data = (mod.W.data if W is None else W)[heads, idx].clone()
     new.b.data, new.D.data, new.g.data = mod.b.data[heads, idx], mod.D.data[heads, idx], mod.g.data.clone()
+    if act == "jump":
+        new.jump_width.copy_(mod.jump_width[heads, idx]); new.u_shift.copy_(mod.u_shift[heads, idx])
     return new
 
 
@@ -93,7 +97,7 @@ def input_stats(chunks, mods: dict):
         C = C + x.double().T @ x.double()
         n += len(x)
         for s, mod in mods.items():
-            z = F.relu(mod.pre(x))
+            z = mod.activate(mod.pre(x))
             size[s] = size[s] + z.double().sum(0)
             rate[s] = rate[s] + (z > 0).double().sum(0)
     # a neuron writes z_a * (g * D_a), and the gain g is per head dimension, so its size is z_a |g * D_a|

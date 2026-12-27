@@ -27,7 +27,6 @@ from pathlib import Path
 
 import numpy as np
 import torch
-import torch.nn.functional as F
 from transformers import AutoTokenizer
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -320,7 +319,7 @@ class SideScan:
         pre = self.mod.pre(h)
         self.fired += (pre > 0).sum((0, 1)).cpu()
         if len(self.flat):
-            z = F.relu(pre).flatten(-2)[..., self.flat]
+            z = self.mod.activate(pre).flatten(-2)[..., self.flat]
             best, t = z.max(1)
             start = self.tokens + T * torch.arange(B, device=z.device)[:, None]
             self.by_seq = self._merge(self.by_seq, best, start + t, EXAMPLES)

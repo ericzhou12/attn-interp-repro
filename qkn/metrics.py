@@ -53,12 +53,12 @@ def evaluate(model, layer: int, qn, kn, ids: torch.Tensor, batch: int = 2, skip:
 
 @torch.no_grad()
 def activations(model, layer: int, mod, ids: torch.Tensor, batch: int = 2) -> torch.Tensor:
-    """ReLU activations of one neuron module on ids, shape (tokens, heads, neurons)."""
+    """Activations z of one neuron module on ids (ReLU, or the module's jump), shape (tokens, heads, neurons)."""
     dev = next(model.parameters()).device
     acts = []
     for chunk in ids.split(batch):
         h, _ = block_inputs(model, layer, chunk.to(dev))
-        acts.append(F.relu(mod.pre(h)).flatten(0, 1).float().cpu())
+        acts.append(mod.activate(mod.pre(h)).flatten(0, 1).float().cpu())
     return torch.cat(acts)
 
 
