@@ -67,7 +67,7 @@ Checked on the real Qwen3-1.7B weights (Apple MPS, float32), all logged in `docs
   worse than the full design. The same reader with the projection trained does not train properly
   (0.492 / 0.0187, with dead key neurons). See `docs/REPORT.md`, "Cutting the cost".
 
-Checked only on tiny randomly initialised Qwen3 and Qwen3.5 models (115 tests, `bash scripts/check.sh`;
+Checked only on tiny randomly initialised Qwen3 and Qwen3.5 models (128 tests, `bash scripts/check.sh`;
 toy, they say nothing about real models):
 
 - The hand-written attention forward pass matches the library's output.
@@ -79,11 +79,20 @@ toy, they say nothing about real models):
 Not yet verified:
 
 - Why this repo's numbers are worse than the post's.
-- How small a frozen-projection design can go, and whether more neurons or more rank close its distance to the
-  full design. Only short screens so far.
+- How low the KL can go at the 7% cap. This is the current goal; nothing beyond the reproduction has been tried
+  for it yet (`docs/REPORT.md`, the last "Next").
+- How far size can be traded for sparsity. In 10M-token-step runs, fidelity follows how many neurons fire per
+  token, not how many there are: 128, 192 and 256 neurons with the full reader lie on one line, the frozen
+  rank-64 reader sits about 20% above it, and doubling the firing cap to 14% improves either by about 30%
+  (`docs/figures/firing_count.svg`). The frozen reader at a 10% cap equals the full design at the post's 7% cap
+  in those short runs (0.379 / 0.0142 against 0.379 / 0.0141) at a third of the size, with 18 neurons firing per
+  token instead of 12; at 14% it is better, with about three times as many neuron pairs behind each strong
+  attention link. No full-length run of that trade has finished, and nobody has read the neurons of a
+  looser-cap design.
 - Whether a trained shared projection can be made to work. Two attempts failed (default and a third of the
   learning rate); neither had anything holding the projection's norm in place.
-- Whether the post's "layer 12" is 0- or 1-indexed. Default here is index 12; try `--layer 11` for the other reading.
+- Whether the post's "layer 12" is 0- or 1-indexed. Default here is index 12; try `--layer 11` for the other
+  reading. The post's count of strong links does not settle it: indices 11, 12 and 13 all have far more than it reports.
 - `train.py` without `--cache` (streaming the dataset live) has not been rerun since the cache was added.
 
 ## Run
@@ -135,8 +144,10 @@ Other analysis scripts: `analysis/controls.py` (what cruder changes to the layer
 `analysis/seen_vs_unseen.py` (does a run score better on text it was trained on),
 `analysis/compress_posthoc.py` (how much of a finished layer can be cut with no retraining),
 `analysis/stability_origin.py` (were two seeds' matching neurons already paired before training),
-`analysis/trainlog.py` (reads the training-loss lines back out of a run's log) and
-`analysis/reader_health.py` (what state a run's neurons are in, and how hard one optimizer step hits it).
+`analysis/trainlog.py` (reads the training-loss lines back out of a run's log),
+`analysis/reader_health.py` (what state a run's neurons are in, and how hard one optimizer step hits it),
+`analysis/pair_metrics.py` (the post's pair metrics: cancellation and how many pairs carry a strong link) and
+`analysis/links_by_layer.py` (how many strong links the original model has at each layer).
 
 `bash scripts/train_guarded.sh OUT_DIR [train.py flags]` trains one run and stops it if held-out
 attention-pattern KL rises at two evals in a row and is more than 5% above the run's best eval. It keeps
@@ -172,9 +183,12 @@ and needs no model.
 - **No K-pinning.** In the post's training each key neuron's pre-activation is standardised with running
   statistics before its bias is applied, which the post says prevents dead key neurons. Not implemented
   here; dead-neuron fractions are reported instead.
-- **Baselines** (QK transcoders, TopK variants, SAEs, MOLT) are not implemented. The post's pair
-  metrics (pairs for 80% of credit, cancellation) are not computed: the appendix defines them on centred
-  scores, and `qkn/credits.py` splits the raw score.
+- **Baselines** (QK transcoders, TopK variants, SAEs, MOLT) are not implemented.
+- **Pair metrics.** `analysis/pair_metrics.py` computes the post's pair metrics on centred scores. Median
+  cancellation is 1.46 at the 7% cap (post: 1.60) and 1.33 at 5% (post: 1.43). The post's count of pairs for 80%
+  of credit is not defined in its appendix; this repo's reading gives 240 and 135 (post: 322 and 196). These are
+  measured on 31,563 strong links, where the post counts 3,935 on the same amount of text. Layer numbering does
+  not explain that (`analysis/links_by_layer.py`); the cause is unknown.
 
 The appendix was checked against this code on 2026-12-27 (`docs/REPORT.md`, "The gap to the post"). The
 design, the initialisation, the objective, the token budget and the evaluation match. The differences are

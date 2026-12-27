@@ -1,6 +1,11 @@
 # Report: query and key neurons on one layer of Qwen3-1.7B
 
-Last updated: 2026-12-27 13:55. **Runs are still in progress; this file is updated as each one finishes.**
+Last updated: 2026-12-27 17:35.
+
+**Change of goal, 17:15.** The aim is now the lowest KL to the base model at the post's 7% cap, not a
+smaller layer. The size figures below are relative to one layer's query and key matrices: the full
+design at every layer would add about 11.5% to the whole model. The cost work in this report is
+finished and kept as background; what it found about firing counts is the yardstick for what comes next.
 Every number below is from the real Qwen3-1.7B weights unless it is marked toy.
 
 ## The short version
@@ -45,9 +50,17 @@ Every number below is from the real Qwen3-1.7B weights unless it is marked toy.
   died. That is 30% and 35% worse than the full design, which is three times its size (213%).
   It also falls more slowly than the full design throughout, so it looks like a design with a
   lower ceiling, not one that needs more training.
-- **Smallest design so far: a rank-32 reader, 41% of the original size**, as good as rank 64 after
-  10M token-steps (0.494 / 0.0184). It has not had a long run, and the rank-64 failure shows a short
-  run is not enough to trust it.
+- **What decides fidelity is mostly how many neurons fire per token, not how many there are.** In
+  short runs, every design with the full reader falls on one line when plotted against its firing
+  count, whether it has 128, 192 or 256 neurons or a looser cap; firing twice as many lowers
+  attention-pattern KL by about 28%. The cheap frozen reader sits about 20% above that line at any
+  firing count. Doubling the neurons to 512 looked like a win (better than the full design at 88% of
+  the original size) until a matched control showed it was only the doubled firing.
+- **So size can be traded for sparsity, and that is the real choice.** In short runs the cheap
+  reader at a 10% cap matches the full design at the post's 7% cap (0.379 / 0.0142 against
+  0.379 / 0.0141) at a third of the size, with 18 neurons firing per token instead of 12. At a 14%
+  cap it is 17% better, with about three times as many neuron pairs behind each strong attention
+  link (630 against 210). The full-length run of the 10% design is training now.
 - **Two-seed stability matches the post on paper, but the control undercuts it.** 19.1% of query
   neurons and 26.4% of key neurons have a twin in the other seed (post: 21.1% and 17.1%). Before any
   training the same measure gives 47.2% and 40.6%, because both runs start from the same kind of
@@ -80,7 +93,14 @@ Every number below is from the real Qwen3-1.7B weights unless it is marked toy.
 | 5% cap row (seed 0, 100M token-steps) | **Done: 0.297 / 0.0105** (post: 0.237 / 0.0074). The same gap as the 7% row, and the same price for the tighter cap as in the post. Its stability number is not run |
 | Rank-64 reader with its projection frozen, 100M token-steps | **Done: 0.330 / 0.0119** at 69% of the original size. Better at every check, no dead neurons. 30% / 35% worse than the full design |
 | The post's appendix against this code | **Done** (you pasted it at 13:40). Same method, different training recipe; nothing rerun |
-| Frozen-projection screens (rank 32, rank 96, 512 neurons; 10M each) | Running since 13:51, about an hour. Not in the commits below |
+| The post's pair metrics (cancellation, pairs per link) | **Done.** Cancellation 1.46 (post 1.60) at 7%, 1.33 (post 1.43) at 5%. We count 8x as many strong links; layer numbering does not explain it |
+| Frozen-projection screens (rank 32, rank 96, 512 neurons; 10M each) | **Done.** Rank matters little above 64. 512 neurons beat the full design at 88% of the original size, but only by firing twice as many |
+| Firing-count controls (256 neurons at a 14% cap, both readers; 10M each) | **Done.** Both improve by about 30%. Firing count is the lever, not neuron count |
+| Pair metrics on the short runs | **Done.** Twice the firing means three to four times the pairs behind each strong link |
+| Two more caps per reader (5% and 10%; 10M each) | **Done.** Each reader is a straight line against firing count. The cheap reader at a 10% cap equals the full design at 7% (0.379 / 0.0142 against 0.379 / 0.0141) at a third of the size |
+| Cheap frozen reader at a 10% cap, 100M token-steps | **Done: 0.272 / 0.0100** with 18 neurons firing. 7% / 13.5% behind the full design at the 7% cap (13 firing), at a third of the size. Level in short runs, behind from 30M on |
+| Where a cheaper reading path could come from, and a counting baseline | **Done** (measurements, no training). One shared projection for all heads loses half of what per-head rank 64 loses; rebuilding attention from token identity alone gets 1.35 against the neurons' 0.25 |
+| Lowest KL at the 7% cap (the new goal) | Starting. See "Next" under "Cutting the cost" |
 | Cost round 3: 512 neurons on the cheap reader | Taken out of the queue until the cheap reader trains properly over a long run |
 
 ## What the two numbers mean
@@ -290,6 +310,44 @@ score to within 1e-5 (checked).
   (name fragments, abbreviations). This is 14 neurons and only their strongest firings, which is
   known to flatter neurons. It is an impression, not a measurement.
 
+### The post's pair metrics
+
+The post's table also scores how a strong attention link is built out of neuron pairs. Its appendix
+defines these on the *centred* score (how far a link's score is above the average score over all
+earlier words), over links where a head of the original layer puts at least 30% of its attention on
+one earlier word. `analysis/pair_metrics.py` computes them for the finished runs (an Opus agent
+wrote it; I checked its link count by a separate route).
+
+| | Post, 7% | This repo, 7% (seeds 0 / 1) | Post, 5% | This repo, 5% | Rank 64, projection frozen | Before training |
+|---|---|---|---|---|---|---|
+| Pairs add up to the score | 100% | 100% | 100% | 100% | 100% | 100% |
+| Cancellation (1 = no pair works against the score) | 1.60 | 1.46 / 1.47 | 1.43 | 1.33 | 1.35 | 10.7 |
+| Pairs needed for 80% of the positive credit (our reading, median) | 322 | 240 / 238 | 196 | 135 | 254 | 362 |
+
+- **Scores here cancel less and need fewer pairs than the post reports**, by 7 to 9% on cancellation
+  and by 25 to 31% on pairs. The two seeds agree to under 1%, so it is not noise. Both are in the
+  direction the post counts as better, but this is a disagreement, and I have not explained it.
+- **The step from the 7% to the 5% cap goes the same way as in the post**: cancellation falls 9%
+  here and 11% there, pairs fall 44% here and 39% there.
+- **The pair count is our reading.** The appendix you pasted does not define it. Ours is, per link,
+  the fewest pairs whose positive credits reach 80% of that link's positive credit. Its mean (294 and
+  178) happens to sit nearer the post's numbers than its median. I did not pick the one that matches.
+- **We find eight times as many strong links** (31,563 against the post's 3,935) on the same amount
+  of text. I checked whether the post might mean a neighbouring layer: no. Layers 11 and 13 have
+  more strong links than layer 12, not fewer, and no layer of the model has fewer than 11,000
+  (`analysis/links_by_layer.py`). A random sample of 3,935 of our links gives the same medians. So
+  the post either uses a different kind of text or keeps a subset of links by a rule the appendix
+  does not give.
+- **The cheap design cancels less than the full one** (1.35 against 1.46) although it copies the
+  layer 30% worse. So low cancellation is not a sign of a better copy.
+- **Before training the same layer scores 10.7 on cancellation**, so training is what makes scores
+  add up cleanly. The pair count separates trained from untrained much less well (362 against 240).
+- **About a fifth of a link's positive credit goes to key neurons that are silent on the attended
+  word.** That follows from centring: a neuron that fires on the other words and not on this one
+  lowers the average.
+- The numbers in "Inside the rebuilt layer" above split the raw score and count only active pairs.
+  They answer a different question and should not be set beside the post's table.
+
 ### Two-seed stability
 
 The post's question: if you train twice from different seeds, does the second run contain the same
@@ -381,11 +439,16 @@ token-steps: 212.6%, 0.253 / 0.0088.
 | Low-rank reader, shared projection trained, default learning rate (parts 2 and 3) | 69% at rank 64 | 0.498 after 10M, 0.492 after 100M | Fails over a long run: the projection collapses |
 | The same at a third of the learning rate (part 4) | 69% | 0.451 at 30M, then worse; stopped at 50M | No collapse, but it stalls. A lower rate alone is not the fix |
 | **Low-rank reader, shared projection frozen (parts 2 and 5)** | **69% stored, 19% trained** | **0.330 / 0.0119 after 100M** (0.462 / 0.0170 after 10M) | **Holds over a long run.** 30% / 35% worse than the full design at a third of its size |
-| Rank-32 reader, projection trained (part 2) | 41% | 0.494 / 0.0184 after 10M | Smallest so far, but a short screen of a design that fails long runs at rank 64 |
+| Rank-32 reader, projection trained (part 2) | 41% | 0.494 / 0.0184 after 10M | A short screen of a design that fails long runs at rank 64 |
+| Other frozen ranks (part 6) | 41% at rank 32, 97% at rank 96 | 0.509 and 0.452 after 10M (rank 64: 0.462) | Rank 64 is about the right size: rank 96 buys 2%, rank 32 costs 10% |
+| 512 neurons on the frozen reader (part 6) | 88% | 0.336 / 0.0124 after 10M | Looks better than the full design, but only because twice as many neurons fire. At a matched firing count it is no better than 256 neurons |
+| **Frozen rank-64 reader with a looser cap (part 6)** | **69%** | After 10M: **0.379 / 0.0142 at a 10% cap**, 0.316 / 0.0120 at 14% (full design at 7%: 0.379 / 0.0141) | **Size traded for sparsity.** Equal to the full design at a third of the size when 18 neurons fire instead of 12. Long run at the 10% cap is training |
 
-One cheap design now holds over 100M token-steps: the rank-64 reader with its projection frozen.
-The open question has moved from "does any cheap design train" to "how small can a frozen-projection
-design go, and can it get closer to the full design".
+One cheap design holds over 100M token-steps: the rank-64 reader with its projection frozen, 30%
+behind the full design at a third of its size. The short runs since then (part 6) say where the
+rest of the fidelity comes from: not from more rank or more neurons, but from letting more neurons
+fire per token. So the question is no longer "how small", it is "how much sparsity is a smaller
+layer worth".
 
 **1. Cutting the finished layer, with no retraining.** `analysis/compress_posthoc.py` takes seed 0's
 100M checkpoint, removes something, and evaluates on the same held-out text. Nothing is retrained,
@@ -634,10 +697,92 @@ biases and gains trained. Same seed, data, learning rate and schedule as the ful
   does not show that a trained projection could not work with such a constraint (the post's own
   optimizer has one; see "The gap to the post").
 
-**Next:** five short screens of other frozen-projection designs are running (rank 32 at 41% of the
-original size, rank 96 at 97%, and three with 512 neurons). They say whether the layer can go
-smaller than 69%, and whether spending the saving on more neurons or more rank wins back some of
-the 30%. The best of them gets the next long run.
+**6. What actually buys fidelity: how many neurons fire.** Five more frozen-projection designs,
+then two controls, all for 10M token-steps with the same seed and data.
+
+| Design | Size | Cap | Attention-pattern KL / next-token KL | Neurons firing per token | Pairs behind a strong link |
+|---|---|---|---|---|---|
+| Full reader, 256 neurons | 213% | 5% | 0.454 / 0.0166 | 8 | |
+| Full reader, 256 neurons | 213% | 7% | 0.379 / 0.0141 | 12 | 211 |
+| Full reader, 256 neurons | 213% | 10% | 0.318 / 0.0116 | 17 | |
+| Full reader, 256 neurons | 213% | 14% | 0.266 / 0.0098 | 24 | 620 |
+| Frozen rank 64, 256 neurons | 69% | 5% | 0.569 / 0.0198 | 9 | |
+| Frozen rank 64, 256 neurons | 69% | 7% | 0.462 / 0.0170 | 12 | 207 |
+| **Frozen rank 64, 256 neurons** | **69%** | **10%** | **0.379 / 0.0142** | **18** | |
+| Frozen rank 64, 256 neurons | 69% | 14% | 0.316 / 0.0120 | 26 | 634 |
+| Frozen rank 64, 512 neurons | 88% | 7% | 0.336 / 0.0124 | 23 | 909 |
+| Frozen rank 64, 512 neurons | 88% | 3.5% | 0.506 / 0.0170 | 11 | 274 |
+| Frozen rank 32, 256 neurons | 41% | 7% | 0.509 / 0.0193 | 12 | |
+| Frozen rank 32, 512 neurons | 57% | 7% | 0.390 / 0.0152 | 22 | 844 |
+| Frozen rank 96, 256 neurons | 97% | 7% | 0.452 / 0.0167 | 12 | |
+
+"Pairs behind a strong link" is the median number of neuron pairs needed for 80% of a link's positive
+credit (this repo's reading of the post's count; see "The post's pair metrics").
+
+![Fidelity against how many neurons fire](figures/firing_count.svg)
+
+- **512 neurons looked like the answer and were not.** At the same 7% cap they beat the full design
+  by 11% at 88% of the original size. With the cap halved so that as many neurons fire as in the
+  256-neuron designs, they are no better than 256 neurons on the same reader (0.506 against 0.462).
+- **The two controls confirm it.** I wrote down beforehand that if firing count were the lever, 256
+  neurons at a 14% cap would land near the 512-neuron result. They landed at 0.316, slightly better
+  than 512 neurons' 0.336, at 69% of the original size instead of 88%. The full reader gains the
+  same 30% from the same change.
+- **One line explains the earlier "fewer neurons" result too.** With the full reader, 128, 192 and
+  256 neurons at the 7% cap and 256 neurons at 5%, 10% and 14% all lie on one straight line on the
+  chart above. A line through the 5% and 14% runs predicts the two caps between them to within 0.5%
+  (2% for the frozen reader). The cheaper designs of part 2 were worse because fewer of their
+  neurons fired, not because they had fewer.
+- **Two separate prices.** The cheap frozen reader costs about 20% at any firing count. Halving the
+  firing count costs about 43% for either reader (twice the firing is about 28 to 30% less KL).
+- **Rank matters little above 64.** Rank 96 is 2% better than rank 64 for 28 more points of size;
+  rank 32 is 10% worse for 28 fewer.
+- **What more firing costs.** Each strong attention link is then explained by a longer list: about
+  three times as many pairs at a 14% cap (620 against 211), and four times with 512 neurons at 7%
+  (909). Pairs also work against each other more (cancellation 1.7 at the 14% cap, against 1.27).
+  The reader makes no difference to either number: at the same cap the cheap reader's scores are
+  built the same way as the full reader's.
+- **So size can be traded for sparsity.** The cheap reader at a 14% cap is 17% better than the full
+  design at the post's 7% cap, at a third of the size. Reading between the 7% and 14% frozen runs,
+  I predicted it would match the full design with about 18 neurons firing, a cap near 10%. The 10%
+  run then came in at 0.3785 / 0.01422 with 17.8 firing, against the full design's 0.3791 / 0.01406
+  with 11.9: level, inside seed noise.
+- **Limits.** All of this is 10M token-steps and one seed per point. Nobody has read the neurons of
+  a design with a looser cap; the post's reason for the cap is that neurons which fire often stop
+  meaning one thing. The pair counts say the scores get longer, not whether they stop being
+  readable.
+
+**The full-length check.** The cheap frozen reader at a 10% cap, trained for 100M token-steps, ends
+at **0.272 / 0.0100** with 18.4 / 18.6 neurons firing per token. The full design at the 7% cap ends
+at 0.253 / 0.0088 with 13.2 / 13.4. So at a third of the size it is 7% behind on attention-pattern
+KL and 13.5% behind on next-token KL: level in the short runs, behind from 30M on, as expected from
+the cheap reader gaining less from long training. One seed.
+
+**7. Two measurements made while looking for an architectural saving** (no training;
+`analysis/reading_path.py`, `analysis/token_only.py`).
+
+- **One shared reading projection for the whole layer would be a better cheap reader than one per
+  head.** Squeezing the original layer through each head's own top 64 directions costs 0.66 of
+  attention-pattern KL before any training, nearly all of it on the key side (0.66 with only keys
+  squeezed, 0.09 with only queries). One shared 384-direction projection for all 24 heads costs
+  0.31, with a projection a quarter the size. Not built.
+- **Trained neurons read beyond their own head.** In the full design after 100M token-steps, a
+  neuron's own head's query or key vector accounts for 88% of what it reads; a shared
+  256-direction projection accounts for 92%.
+- **The two neurons of a starting pair become different neurons** (read directions at a cosine of
+  about -0.4 after training, from -1), so giving each pair one shared reader is not an option.
+- **Counting is not a substitute.** Rebuilding this layer's attention from token identity alone (the
+  average input per token, with the first position counted separately) gives an attention-pattern
+  KL of 1.35. Uniform attention gives 3.05, the neurons 0.25. The table is also 50 times the size of
+  the matrices it would describe.
+
+**Next (the new goal): lower KL at the 7% cap.** The baselines to beat are 0.379 / 0.0141 after
+10M token-steps and 0.253 / 0.0088 after 100M; the post reports 0.200 / 0.0062 for the same design.
+Every comparison reports neurons firing per token beside the KL, because of part 6: in the 7% runs
+about 13 fire where the cap would allow 18, so "fires more under the same cap" has to be told apart
+from "trains better". Candidates, in the order I would try them: the post's own training recipe
+(its optimizer and its standardising of key pre-activations), end-to-end training on the model's
+output, an activation without shrinkage, and more updates or more data.
 
 ## How this differs from the post
 
@@ -651,10 +796,8 @@ the 30%. The best of them gets the next long run.
 - **Hyperparameters.** Loss weights, batch size and the rate-penalty weight are my first guesses.
   The learning rate came from the check above. The post's appendix does not give them either.
 - **One layer of one model.** Nothing here tests other layers or rebuilding every layer at once.
-- **The post's pair metrics are not computed.** Its table also reports, for this layer, how many
-  neuron pairs carry 80% of a strong attention link's credit and how much pairs cancel. The appendix
-  defines these on centred scores; `qkn/credits.py` splits the raw score. The numbers in "Inside the
-  rebuilt layer" are this repo's own measure and should not be set beside the post's.
+- **The post's pair metrics** are computed (see "The post's pair metrics"), on eight times as many
+  strong links as the post counts, and with one definition that is this repo's reading.
 - The post's appendix was checked against the code on 2026-12-27 (see "The gap to the post").
 
 ## Decisions I made while you were asleep
@@ -737,7 +880,10 @@ Committed on 2026-12-27 as seven commits on the branch `repro-results-2026-12-27
   public. The existing files under `runs/` were rewritten the same way (path strings only, numbers
   checked unchanged), except those of the run in progress.
 - `analysis/summary.py` no longer stops on the twins-origin file.
-- 115 tests pass (`bash scripts/check.sh`), all on toy models.
+- `analysis/pair_metrics.py` (Opus agent): the post's pair metrics. `analysis/links_by_layer.py`: the
+  original model's strong links at every layer. Both written after the commits above; not committed.
+- `analysis/reading_path.py`, `analysis/token_only.py`: where a cheaper reader could come from, and the counting baseline. Not committed with the first seven.
+- 128 tests pass (`bash scripts/check.sh`), all on toy models.
 
 ## How to look at it
 

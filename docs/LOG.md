@@ -1065,3 +1065,481 @@ Held-out attention-pattern KL / next-token KL at each eval:
 - Gains at the lower limit (0.8) at the end: 16% of key gains, 20% of query gains (trained-projection run: 40% / 47%).
 - What this cannot show: whether the key side's falling effective rank is what limits this design, or only what a
   rate cap on few trained weights looks like. One run.
+
+### 2026-12-27: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/cost_r3b/n256_r32_frozenP --enc-rank 32 --freeze-proj`
+- variant: r32_frozenP (256 neurons/head, factored encoder U P, rank 32, P frozen); neuron params 40.8% of native Q+K (2565120 stored, 992256 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.01932, kl_attn_pattern 0.5093, attn_output_nmse 0.2831, q_neurons_active_per_token 12.33, k_neurons_active_per_token 11.48, q_dead_fraction 0, k_dead_fraction 0
+- results: `runs/cost_r3b/n256_r32_frozenP/results.json`
+
+### 2026-12-27: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/cost_r3b/n256_r96_frozenP --enc-rank 96 --freeze-proj`
+- variant: r96_frozenP (256 neurons/head, factored encoder U P, rank 96, P frozen); neuron params 97.0% of native Q+K (6104064 stored, 1385472 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.01665, kl_attn_pattern 0.4519, attn_output_nmse 0.2493, q_neurons_active_per_token 12.42, k_neurons_active_per_token 12.42, q_dead_fraction 0, k_dead_fraction 0
+- results: `runs/cost_r3b/n256_r96_frozenP/results.json`
+
+### 2026-12-27: the post's pair metrics for this layer (14:07)
+
+- command: `python analysis/pair_metrics.py runs/Qwen3-1.7B_L12_cap0.07_seed0 runs/Qwen3-1.7B_L12_cap0.07_seed1 runs/Qwen3-1.7B_L12_cap0.05_seed0 runs/cost_100M/n256_r64_frozenP runs/Qwen3-1.7B_L12_cap0.07_seed0/ckpt_init.pt --cache ~/.cache/qkn/Qwen3-1.7B_L12 --threads 6 --show 8 --out runs/pair_metrics.json`,
+  then the same with `--sample 3935 --out runs/pair_metrics_sample3935.json`. CPU only, no training, 61 to 82 s per
+  checkpoint on all links.
+- model: Qwen/Qwen3-1.7B layer 12, the five checkpoints named. data: the 24 held-out documents of 1,024 tokens that
+  every evaluation here uses.
+- Links: 31,563 (query head, query position >= 32, key position >= 1) where the ORIGINAL layer puts at least 30% of
+  its attention; 3,023 of them are a word attending to itself. Credits split the centred score of the REBUILT layer.
+- Checks: attention-pattern KL equals each run's own `results.json` to four digits (0.2531, 0.2529, 0.2971, 0.3296;
+  4.693 before training). Credits sum to the centred score on every link, largest error 9.3e-6. A second full run
+  gave identical numbers.
+
+| | Post 7% | 7% seed 0 | 7% seed 1 | Post 5% | 5% seed 0 | Rank 64, P frozen (7%) | 7% seed 0 before training |
+|---|---|---|---|---|---|---|---|
+| Pair share (credits sum to the score) | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
+| Cancellation, median | 1.60x | 1.46x | 1.47x | 1.43x | 1.33x | 1.35x | 10.7x |
+| Pairs for 80% of positive credit, median (our reading) | 322 | 240 | 238 | 196 | 135 | 254 | 362 |
+| the same, mean over links | | 294 | 295 | | 178 | 332 | 416 |
+| Pairs to reach 80% of the centred score itself, median (second reading) | | 96 | 96 | | 64 | 115 | 2 (not meaningful) |
+| Distinct pairs for 80% of credit pooled over all links (third reading) | | 211,500 | 212,300 | | 184,700 | 225,600 | 239,900 |
+| Centred score, median | | 7.88 | 7.91 | | 7.66 | 7.49 | 2.80 |
+| Links with centred score <= 0 | | 0 | 1 | | 0 | 14 | 3,711 |
+| Query / key: median firing rate | | 5.3% / 5.4% | 5.3% / 5.4% | | 3.8% / 3.8% | 5.1% / 5.1% | 6.9% / 7.3% |
+| Query / key: credit-weighted firing rate | | 5.3% / 5.4% | 5.3% / 5.4% | | 3.8% / 3.8% | 5.1% / 5.3% | 7.1% / 7.5% |
+| Query / key: credit from neurons firing on >= 20% | | 0 / 0 | 0 / 0 | | 0 / 0 | 0 / 0 | 0 / 0 |
+| Query / key: top-10 neurons' credit share | | 3.3% / 3.0% | 3.7% / 3.0% | | 3.2% / 3.0% | 3.0% / 2.6% | 3.3% / 4.5% |
+| Query / key: neurons for 80% of credit | | 1,590 / 1,013 | 1,597 / 1,012 | | 1,535 / 999 | 1,594 / 1,013 | 1,541 / 988 |
+
+- Neuron credit is pooled over heads: 4,096 query neurons (query head, index) and 2,048 key neurons (KEY head, index;
+  the two query heads that share a key head add to the same key neurons). Every link weighs the same, so heads with
+  many strong links weigh more (5,093 links in head 11, 20 in head 7). Firing rates are over all held-out tokens,
+  position 0 included.
+- **Where it disagrees with the post.** Cancellation is lower here: 1.46x against 1.60x at 7%, 1.33x against 1.43x at
+  5%. Pairs for 80% are lower too: 240 against 322, and 135 against 196. The two seeds differ by under 1%, so this is
+  not run-to-run noise. Both fall when the cap tightens, as in the post: cancellation by 9% here and 11% there,
+  pairs by 44% here and 39% there.
+- **The number of links does not match: 31,563 here, 3,935 in the post, 8.0 times as many, from the same number of
+  tokens and the same three cuts as we read them.** Different text does not explain that: our documents range only
+  from 1,097 to 1,633 links each. So the post probably keeps a subset, by a rule we do not have. On 3,935 links drawn
+  at random from ours the 7% seed 0 medians are 1.46x and 238, so a random subset would not close the gap; a subset
+  chosen another way might. Neurons for 80% of credit depend on the number of links (1,533 / 999 on the sample) and
+  the pooled count strongly so (161,600), so neither should be compared across link counts.
+- "Pairs for 80% of positive credit" is not defined in the appendix text available here. The first reading (per link,
+  the fewest pairs holding 80% of that link's positive credit) is ours. The mean of that reading is nearer 322 and
+  196 than the median; that is not evidence for it, and nothing was picked for matching.
+- Against the control: before training a link's credits cancel about seven times as much, its centred score is a third
+  of the size, and 12% of links have the wrong sign. The pair count alone separates the two much less (362 against
+  240), so a low pair count by itself says little about a layer being right.
+- The cheap design (69% of native size) needs about as many pairs as the full one (254 against 240) and cancels less
+  (1.35x against 1.46x), while its attention-pattern KL is 30% worse. So lower cancellation does not mean a better copy.
+- About a fifth of a link's positive credit (median 21% at 7%) goes to key neurons that are silent on the attended word
+  and count only because they fire on other words. That follows from centring.
+- Single links read (8 per checkpoint, printed by `--show`): credit is spread thin, the largest pair usually carrying
+  2% to 12% of the positive credit, often one key neuron paired with several query neurons. Example, head 1, 7%
+  seed 0: "securities" looking back at "seminars", centred score 8.72, largest pair q182 x k182 at +1.22, 235 pairs for 80%.
+- What the comparison can show: whether this layer's credits behave like the post's in kind and rough size. What it
+  cannot: how much of the difference is training and how much is text, link selection or the 80% definition. One seed
+  at 5% and one for the cheap design.
+
+### 2026-12-27: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/cost_r3b/n512_r64_frozenP --neurons-per-head 512 --enc-rank 64 --freeze-proj`
+- variant: n512_r64_frozenP (512 neurons/head (2 split-sign bases), factored encoder U P, rank 64, P frozen); neuron params 87.7% of native Q+K (5520384 stored, 2374656 trained); basis 1 median |cos| with earlier bases 0.666 (middle key head)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.01242, kl_attn_pattern 0.336, attn_output_nmse 0.1931, q_neurons_active_per_token 23.4, k_neurons_active_per_token 22.44, q_dead_fraction 0, k_dead_fraction 0.001221
+- results: `runs/cost_r3b/n512_r64_frozenP/results.json`
+
+### 2026-12-27: checks on the pair metrics, and the original model's strong links by layer (14:30)
+
+- Check of the entry "the post's pair metrics for this layer" (written by the Opus 5.6 agent): I recounted the
+  strong links by a separate route (one forward pass with a hook on every attention block) and got the same
+  31,563 at layer index 12. I read the script's credit code; its own check that credits sum to the centred score
+  on every link (largest error 9.3e-6) and its match to each run's `results.json` KL are what I rely on for the
+  rest. The table in that entry matches `runs/pair_metrics.json`.
+- command: `python analysis/links_by_layer.py --cache ~/.cache/qkn/Qwen3-1.7B_L12` (CPU, about 3 minutes).
+  Model: Qwen/Qwen3-1.7B, original weights, no neurons, all 28 layers. Data: the 24 held-out documents of 1,024
+  tokens. Output `runs/strong_links_by_layer.json`.
+- Why: the post counts 3,935 strong links on 24 documents of 1,024 tokens for its "layer 12". This repo trains
+  layer index 12 and finds 31,563, eight times as many. The README has carried an open question on whether the
+  post's layer 12 is index 11 or 12. A strong-link count needs only the original model, so it can test that.
+- Strong links per layer index, 9: 66,778, 10: 58,550, 11: 97,326, 12: 31,563, 13: 61,930, 14: 46,325, 15: 48,562.
+  Without links from a word to itself, 9: 29,046, 10: 37,370, 11: 46,808, 12: 28,540, 13: 53,426, 14: 33,122, 15: 47,999.
+  Fewest over all 28 layers: 11,279 at index 25; without self-links 3,187 at index 26.
+- Reading: layer numbering does not explain the factor of eight. The neighbouring layers have more strong links
+  than index 12, not fewer, and no layer has under 11,279. Leaving out self-links does not explain it either
+  (28,540 at index 12). What is left: the post's held-out text is different in kind, or it keeps a subset of
+  links by a rule the appendix does not give. The agent's random sample of 3,935 links gave the same medians, so
+  for cancellation and per-link pair counts the difference in link count should not matter much.
+- What this cannot show: which layer the post trained. It shows only that the link count gives no reason to
+  prefer index 11 or 13 over 12.
+- New files: `analysis/links_by_layer.py`, `tests/test_links_by_layer.py` (toy). `bash scripts/check.sh`: 125 passed.
+
+### 2026-12-27: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/cost_r3b/n512_r32_frozenP --neurons-per-head 512 --enc-rank 32 --freeze-proj`
+- variant: n512_r32_frozenP (512 neurons/head (2 split-sign bases), factored encoder U P, rank 32, P frozen); neuron params 56.5% of native Q+K (3554304 stored, 1981440 trained); basis 1 median |cos| with earlier bases 0.666 (middle key head)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.01524, kl_attn_pattern 0.3897, attn_output_nmse 0.228, q_neurons_active_per_token 22.71, k_neurons_active_per_token 20.8, q_dead_fraction 0, k_dead_fraction 0.001709
+- results: `runs/cost_r3b/n512_r32_frozenP/results.json`
+
+### 2026-12-27: Qwen/Qwen3-1.7B layer 12, cap 0.035, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/cost_r3b/n512_r64_frozenP_cap3.5 --neurons-per-head 512 --enc-rank 64 --freeze-proj --rate-cap 0.035`
+- variant: n512_r64_frozenP (512 neurons/head (2 split-sign bases), factored encoder U P, rank 64, P frozen); neuron params 87.7% of native Q+K (5520384 stored, 2374656 trained); basis 1 median |cos| with earlier bases 0.666 (middle key head)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.01698, kl_attn_pattern 0.5057, attn_output_nmse 0.2621, q_neurons_active_per_token 11.75, k_neurons_active_per_token 10.74, q_dead_fraction 0.0002441, k_dead_fraction 0.009277
+- results: `runs/cost_r3b/n512_r64_frozenP_cap3.5/results.json`
+
+### 2026-12-27: reading of the frozen-projection screens, and the two controls they call for (14:55)
+
+Runs: the five `runs/cost_r3b/` entries above (10M token-steps each, seed 0, lr 6e-4, projection frozen, 13:51 to
+14:50). Held-out attention-pattern KL / next-token KL, with the earlier 10M runs they are compared against.
+
+| Design | Size (% of native Q+K) | Cap | KLs after 10M | Neurons firing per token (Q / K) | Dead K |
+|---|---|---|---|---|---|
+| 256 neurons, full reader (`cost_r1/n256`) | 212.6 | 7% | 0.3791 / 0.01406 | 12.2 / 11.5 | 0.1% |
+| 256 neurons, rank 64 frozen (`cost_r2b`) | 68.9 | 7% | 0.4623 / 0.01702 | 12.4 / 12.1 | 0 |
+| 256 neurons, rank 32 frozen | 40.8 | 7% | 0.5093 / 0.01932 | 12.3 / 11.5 | 0 |
+| 256 neurons, rank 96 frozen | 97.0 | 7% | 0.4519 / 0.01665 | 12.4 / 12.4 | 0 |
+| 512 neurons, rank 32 frozen | 56.5 | 7% | 0.3897 / 0.01524 | 22.7 / 20.8 | 0.2% |
+| 512 neurons, rank 64 frozen | 87.7 | 7% | 0.3360 / 0.01242 | 23.4 / 22.4 | 0.1% |
+| 512 neurons, rank 64 frozen | 87.7 | 3.5% | 0.5057 / 0.01698 | 11.7 / 10.7 | 0.9% |
+
+- **Rank matters little above 64.** Rank 96 is 2% better than rank 64 on attention-pattern KL for 28 more points
+  of size. Rank 32 is 10% worse for 28 fewer.
+- **512 neurons at the same 7% cap beat everything, including the full design** (11% and 12% better than
+  `cost_r1/n256` at 88% of native size against 213%). But twice as many neurons fire per token.
+- **The matched control says the gain is the extra firing, not the extra neurons.** With the cap halved so that
+  about as many neurons fire per token as in the 256-neuron designs (11.7 / 10.7), 512 neurons on the same reader
+  get 0.5057 / 0.01698: 9% worse on attention-pattern KL than 256 neurons on that reader (0.4623), the same on
+  next-token KL, and 0.9% of key neurons dead. So a larger dictionary bought nothing here at a fixed number of
+  active neurons. What bought the improvement at 7% is that each query and key vector is built from about 23
+  neurons where the other designs use about 12.
+- So what a design's fidelity depends on, on this evidence: mostly how many neurons fire per token, then the
+  reader's rank up to about 64, and not the number of neurons as such. Cost comparisons at a fixed per-neuron cap
+  are not comparisons at fixed sparsity, and the 512-neuron results should not be read as "cheaper and better".
+- What these cannot show: 10M token-steps, one seed. The 512-neuron designs start from two ICA bases, the others
+  from one. No run here varies the firing count with the number of neurons held fixed, which is the comparison
+  the reading above rests on by inference.
+- Controls queued for that reason (10M each, same seed, data and learning rate):
+  `bash scripts/screen.sh cost_r4 10e6 "n256_cap14|--rate-cap 0.14" "n256_r64_frozenP_cap14|--enc-rank 64 --freeze-proj --rate-cap 0.14"`
+  The full design and the frozen rank-64 design with 256 neurons at a 14% cap, so that about 24 fire per token.
+  If firing count is the lever, the second should land near the 512-neuron rank-64 run (0.336) at 69% of native
+  size, and the first should beat the full design's 0.379 by a similar margin. If they do not, the number of
+  neurons matters after all. Either way each neuron then fires on up to 14% of tokens, twice the post's cap, so
+  these are controls, not candidate designs, until their neurons have been looked at.
+- The next long run waits for these two (about 25 minutes).
+
+### 2026-12-27: what firing twice as many neurons does to a score (pair metrics on the 10M screens, 15:05)
+
+- command: `python analysis/pair_metrics.py runs/cost_r1/n256 runs/cost_r2b/n256_r64_frozenP runs/cost_r3b/n512_r64_frozenP runs/cost_r3b/n512_r64_frozenP_cap3.5 runs/cost_r3b/n512_r32_frozenP --cache ~/.cache/qkn/Qwen3-1.7B_L12 --threads 6 --out runs/pair_metrics_screens.json`
+  CPU only, no training. Model: Qwen/Qwen3-1.7B layer 12, five checkpoints after 10M token-steps. Data: the 24
+  held-out documents, the same 31,563 strong links as before.
+- Checks: each checkpoint's attention-pattern KL equals its own `results.json` to four digits; credits sum to the
+  centred score on every link (largest error 7.8e-6).
+
+| Design (all after 10M) | Size | Cap | Attention-pattern KL | Cancellation, median | Pairs for 80% of positive credit, median (our reading) | Active on a strong link (Q at t / K at s, median) |
+|---|---|---|---|---|---|---|
+| 256 neurons, full reader | 212.6% | 7% | 0.3791 | 1.27 | 211 | 15 / 19 |
+| 256 neurons, rank 64 frozen | 68.9% | 7% | 0.4623 | 1.28 | 207 | 15 / 19 |
+| 512 neurons, rank 64 frozen | 87.7% | 7% | 0.3360 | 1.43 | 909 | 29 / 35 |
+| 512 neurons, rank 64 frozen | 87.7% | 3.5% | 0.5057 | 1.18 | 274 | 14 / 17 |
+| 512 neurons, rank 32 frozen | 56.5% | 7% | 0.3897 | 1.32 | 844 | 27 / 30 |
+
+- **The 512-neuron designs at the 7% cap need about four times as many pairs to account for a strong link** (909
+  and 844 against 211), and cancel more (1.43 and 1.32 against 1.27). That is the price of their better KL: each
+  score is a longer list.
+- **The cheap frozen reader does not change how a score is built** at a fixed firing count: 207 pairs and 1.28
+  against the full reader's 211 and 1.27, with 22% worse attention-pattern KL. So the reader's rank costs
+  fidelity, not readability, on these two measures.
+- With the cap halved, 512 neurons need 274 pairs, 30% more than the 256-neuron designs at about the same
+  firing count, and cancel least of all (1.18).
+- What this cannot show: whether a list of 900 pairs is in practice harder to read than one of 200; these are
+  counts, and nobody has read the neurons of the 512-neuron designs. The pair count is this repo's reading of a
+  number the post does not define. 10M token-steps, one seed.
+
+### 2026-12-27: Qwen/Qwen3-1.7B layer 12, cap 0.14, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/cost_r4/n256_cap14 --rate-cap 0.14`
+- variant: baseline (256 neurons/head, full encoder W); neuron params 212.6% of native Q+K (13378560 stored, 13378560 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.009791, kl_attn_pattern 0.2664, attn_output_nmse 0.1509, q_neurons_active_per_token 25.22, k_neurons_active_per_token 23.74, q_dead_fraction 0, k_dead_fraction 0
+- results: `runs/cost_r4/n256_cap14/results.json`
+
+### 2026-12-27: Qwen/Qwen3-1.7B layer 12, cap 0.14, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/cost_r4/n256_r64_frozenP_cap14 --enc-rank 64 --freeze-proj --rate-cap 0.14`
+- variant: r64_frozenP (256 neurons/head, factored encoder U P, rank 64, P frozen); neuron params 68.9% of native Q+K (4334592 stored, 1188864 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.01204, kl_attn_pattern 0.3157, attn_output_nmse 0.1878, q_neurons_active_per_token 25.49, k_neurons_active_per_token 25.62, q_dead_fraction 0, k_dead_fraction 0
+- results: `runs/cost_r4/n256_r64_frozenP_cap14/results.json`
+
+### 2026-12-27: reading of the two firing-count controls, and what is queued next (15:20)
+
+Runs: the two `runs/cost_r4/` entries above (10M token-steps, seed 0, lr 6e-4, 256 neurons, cap 14%). The
+prediction written down before they ran (14:55): if firing count is the lever, the frozen rank-64 control lands
+near the 512-neuron run's 0.336 and the full-reader control beats 0.379 by a similar margin.
+
+| Design (all after 10M, 256 neurons unless said) | Size | Cap | KLs | Neurons firing per token (Q / K) | Busiest neuron |
+|---|---|---|---|---|---|
+| Full reader | 212.6% | 7% | 0.3791 / 0.01406 | 12.2 / 11.5 | 7.6% |
+| Full reader | 212.6% | 14% | 0.2664 / 0.00979 | 25.2 / 23.7 | 15.0% |
+| Rank 64 frozen | 68.9% | 7% | 0.4623 / 0.01702 | 12.4 / 12.1 | 7.4% |
+| Rank 64 frozen | 68.9% | 14% | 0.3157 / 0.01204 | 25.5 / 25.6 | 14.6% |
+| Rank 64 frozen, 512 neurons | 87.7% | 7% | 0.3360 / 0.01242 | 23.4 / 22.4 | 7.8% |
+| Rank 64 frozen, 512 neurons | 87.7% | 3.5% | 0.5057 / 0.01698 | 11.7 / 10.7 | 4.1% |
+
+- **The prediction held.** Doubling the cap improves both readers by about 30% (full: 29.7% / 30.4%; frozen rank
+  64: 31.7% / 29.3%). 256 neurons at a 14% cap are 6% better than 512 neurons at 7% on the same reader, with a
+  slightly higher firing count (25.5 against 23.4) and 19 fewer points of size. So the 512-neuron result was the
+  firing count, and extra neurons are not needed to get it.
+- **Two separate costs, on this evidence.** The cheap frozen reader costs about 20% at either firing count
+  (+21.9% / +21.1% at 12 firing, +18.5% / +23.0% at 25). Halving the firing count costs about 43% (the inverse
+  of a 30% gain) for either reader. The two multiply.
+- **So size can be traded against sparsity.** The frozen rank-64 reader at a 14% cap (68.9% of native size) is
+  16.7% / 14.4% better than the full design at the post's 7% cap (212.6%). By straight-line interpolation in
+  log-log between the two frozen runs, it would match the full design at 7% with about 18 neurons firing, which
+  is a cap near 10%.
+- What this cannot show: 10M token-steps, one seed, two caps per reader, so "about 10%" is an interpolation
+  between two points. A neuron under a 14% cap fires on up to twice as many tokens as the post allows; whether
+  such neurons are still readable has not been looked at. The post gives the cap as its guard against dense
+  neurons carrying the credit.
+- Queued (16:05 to about 17:30 for the long run):
+  1. `bash scripts/screen.sh cost_r5 10e6 "n256_cap5|--rate-cap 0.05" "n256_cap10|--rate-cap 0.10" "n256_r64_frozenP_cap5|--enc-rank 64 --freeze-proj --rate-cap 0.05" "n256_r64_frozenP_cap10|--enc-rank 64 --freeze-proj --rate-cap 0.10"`
+     Two more caps for each reader, so that fidelity against firing count is a curve of four points per reader and
+     not a line through two.
+  2. Then `bash scripts/train_guarded.sh runs/cost_100M/n256_r64_frozenP_cap10 --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --lr 6e-4 --enc-rank 64 --freeze-proj --rate-cap 0.10`
+     (100M token-steps). The question: does a layer a third the size of the full design match the full design's
+     100M result at the 7% cap (0.2531 / 0.00879) when about 18 neurons fire per token instead of 13? Chosen
+     before the screens in step 1 are in; if the 10% screen lands far from the full design's 0.379 the choice was
+     wrong and I will say so.
+- Not queued: a 512-neuron long run. The controls remove the reason for it.
+
+### 2026-12-27: pair metrics of the two 14% controls, and fidelity against firing count (15:25)
+
+- command: `python analysis/pair_metrics.py runs/cost_r4/n256_cap14 runs/cost_r4/n256_r64_frozenP_cap14 --cache ~/.cache/qkn/Qwen3-1.7B_L12 --threads 6 --out runs/pair_metrics_cap14.json`
+  CPU only. Model: Qwen/Qwen3-1.7B layer 12, two checkpoints after 10M token-steps. Data: the 24 held-out
+  documents, 31,563 strong links. KL equals each run's `results.json`; largest pair-share error 9.9e-6.
+
+| Design (after 10M) | Size | Cap | Attention-pattern KL | Cancellation, median | Pairs for 80% of positive credit, median (our reading) |
+|---|---|---|---|---|---|
+| 256 neurons, full reader | 212.6% | 7% | 0.3791 | 1.27 | 211 |
+| 256 neurons, full reader | 212.6% | 14% | 0.2664 | 1.71 | 620 |
+| 256 neurons, rank 64 frozen | 68.9% | 7% | 0.4623 | 1.28 | 207 |
+| 256 neurons, rank 64 frozen | 68.9% | 14% | 0.3157 | 1.76 | 634 |
+| 512 neurons, rank 64 frozen | 87.7% | 7% | 0.3360 | 1.43 | 909 |
+
+- Doubling the cap triples the pairs behind a strong link (211 to 620, 207 to 634) and raises cancellation from
+  1.27 to 1.7. Again the reader makes no difference to either number at a fixed cap.
+- Two ways to the same firing count differ: 256 neurons at 14% need fewer pairs than 512 neurons at 7% (634
+  against 909) but cancel more (1.76 against 1.43), and each of their neurons fires twice as often.
+- Fidelity against firing count, all 10M runs at lr 6e-4 (`python analysis/figures.py firing`,
+  `docs/figures/firing_count.svg`): the full reader's four runs (128, 192 and 256 neurons at the 7% cap, 256 at
+  14%) lie on one straight line in log-log, with attention-pattern KL 0.5097, 0.4257, 0.3791, 0.2664 at 6.2,
+  9.1, 11.9 and 24.5 neurons firing per token. The line through the first and last predicts 0.425 and 0.375 for
+  the middle two. So the earlier finding that "fewer neurons cost a lot" (cost round 1) is the same effect:
+  those designs fired fewer neurons. Along the line, twice the firing count is about 28% less KL.
+- What this cannot show: 10M token-steps, one seed per point. "One line" is four points for the full reader; the
+  frozen rank-64 reader's four are less tidy (the 512-neuron run at a 3.5% cap sits 9% above its 256-neuron
+  neighbour). Two more caps per reader are training now (`runs/cost_r5/`).
+
+### 2026-12-27: Qwen/Qwen3-1.7B layer 12, cap 0.05, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/cost_r5/n256_cap5 --rate-cap 0.05`
+- variant: baseline (256 neurons/head, full encoder W); neuron params 212.6% of native Q+K (13378560 stored, 13378560 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.01657, kl_attn_pattern 0.4535, attn_output_nmse 0.2431, q_neurons_active_per_token 8.657, k_neurons_active_per_token 7.999, q_dead_fraction 0, k_dead_fraction 0.009277
+- results: `runs/cost_r5/n256_cap5/results.json`
+
+### 2026-12-27: Qwen/Qwen3-1.7B layer 12, cap 0.1, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/cost_r5/n256_cap10 --rate-cap 0.10`
+- variant: baseline (256 neurons/head, full encoder W); neuron params 212.6% of native Q+K (13378560 stored, 13378560 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.01164, kl_attn_pattern 0.3178, attn_output_nmse 0.1775, q_neurons_active_per_token 17.65, k_neurons_active_per_token 16.73, q_dead_fraction 0, k_dead_fraction 0
+- results: `runs/cost_r5/n256_cap10/results.json`
+
+### 2026-12-27: Qwen/Qwen3-1.7B layer 12, cap 0.05, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/cost_r5/n256_r64_frozenP_cap5 --enc-rank 64 --freeze-proj --rate-cap 0.05`
+- variant: r64_frozenP (256 neurons/head, factored encoder U P, rank 64, P frozen); neuron params 68.9% of native Q+K (4334592 stored, 1188864 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.01985, kl_attn_pattern 0.5686, attn_output_nmse 0.2976, q_neurons_active_per_token 8.912, k_neurons_active_per_token 8.502, q_dead_fraction 0, k_dead_fraction 0
+- results: `runs/cost_r5/n256_r64_frozenP_cap5/results.json`
+
+### 2026-12-27: Qwen/Qwen3-1.7B layer 12, cap 0.1, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/cost_r5/n256_r64_frozenP_cap10 --enc-rank 64 --freeze-proj --rate-cap 0.10`
+- variant: r64_frozenP (256 neurons/head, factored encoder U P, rank 64, P frozen); neuron params 68.9% of native Q+K (4334592 stored, 1188864 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.01422, kl_attn_pattern 0.3785, attn_output_nmse 0.2184, q_neurons_active_per_token 17.89, k_neurons_active_per_token 17.79, q_dead_fraction 0, k_dead_fraction 0
+- results: `runs/cost_r5/n256_r64_frozenP_cap10/results.json`
+
+### 2026-12-27: reading of the cap screens (16:05)
+
+Runs: the four `runs/cost_r5/` entries above (10M token-steps, seed 0, lr 6e-4, 256 neurons). With the earlier 7%
+and 14% runs they give four caps for each reader. Attention-pattern KL / next-token KL, neurons firing per token
+(mean of query and key side):
+
+| Cap | Full reader (212.6%) | firing | Rank 64 frozen (68.9%) | firing | Frozen over full |
+|---|---|---|---|---|---|
+| 5% | 0.4535 / 0.01657 | 8.3 | 0.5686 / 0.01985 | 8.7 | +25.4% / +19.8% |
+| 7% | 0.3791 / 0.01406 | 11.9 | 0.4623 / 0.01702 | 12.2 | +21.9% / +21.0% |
+| 10% | 0.3178 / 0.01164 | 17.2 | 0.3785 / 0.01422 | 17.8 | +19.1% / +22.2% |
+| 14% | 0.2664 / 0.00979 | 24.5 | 0.3157 / 0.01204 | 25.6 | +18.5% / +23.0% |
+
+- **Each reader is a straight line in log-log against firing count.** A line through the 5% and 14% runs predicts
+  the two in between to within 0.5% for the full reader (0.3809 and 0.3172 against 0.3791 and 0.3178) and within
+  2% for the frozen reader (0.4719 and 0.3842 against 0.4623 and 0.3785). Twice the firing is 29% less
+  attention-pattern KL for the full reader and 31.5% less for the frozen one.
+- **The interpolation made at 15:20 held: the frozen reader at a 10% cap matches the full design at 7%.**
+  0.3785 / 0.01422 against 0.3791 / 0.01406, so 0.2% better and 1.1% worse, inside seed noise (1%). 68.9% of
+  native size against 212.6%, with 17.8 neurons firing per token against 11.9.
+- The frozen reader's cost is about a fifth at every cap: 25% to 18.5% on attention-pattern KL, shrinking as more
+  neurons fire, and 20% to 23% on next-token KL, growing slightly.
+- Busiest neuron: at or just above the cap in every run (5.5%, 8.2% / 7.4%, 10.4% / 10.8%, 15.0% / 14.6%). The
+  full reader at 5% has 0.9% of key neurons dead; no other run has more than 0.1%.
+- What this cannot show: 10M token-steps and one seed per point. Whether equal KL at 10M means equal KL at 100M
+  is what the long run now training tests (`runs/cost_100M/n256_r64_frozenP_cap10`, started 16:04): the two
+  readers do not gain the same amount from more training at 7% (the full design gains 33% from 10M to 100M, the
+  frozen reader 29%), so I expect the frozen run to end a few percent behind the full design's 0.2531, not level.
+
+### 2026-12-27: where a cheaper reading path could come from (three looks at existing weights, 16:40)
+
+Eric's steer (16:25): the cap runs are not a useful direction, because a looser cap obviously buys a better copy;
+look for an architectural saving. These are measurements made to choose one. No training.
+
+- command: `python analysis/reading_path.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --full runs/Qwen3-1.7B_L12_cap0.07_seed0`
+  CPU, about 4 minutes. Model: Qwen/Qwen3-1.7B layer 12, original weights, plus seed 0's trained checkpoint for the
+  last two parts. Data: 64 cached training sequences (64,512 tokens) for directions and variances; the 24 held-out
+  documents for the KL. Output `runs/reading_path.json`.
+- **Squeeze.** The original layer with its query and key projections read through fewer directions, attention-
+  pattern KL against the untouched layer (query positions >= 32). "Own R": each head keeps the top R directions of
+  its own vectors, which is what `--enc-rank R --freeze-proj` starts from. "Shared R": one R-direction projection
+  for all 24 heads (the best linear bottleneck of every head's vector, each scaled to unit variance).
+
+| Reading path | Projection, % of native Q+K | Both squeezed | Queries only | Keys only |
+|---|---|---|---|---|
+| own 32 | 25.0 | 1.0332 | 0.2755 | 1.0381 |
+| own 64 | 50.0 | 0.6627 | 0.0865 | 0.6640 |
+| own 96 | 75.0 | 0.4156 | 0.0261 | 0.4069 |
+| shared 128 | 4.2 | 0.8138 | 0.1732 | 0.7608 |
+| shared 256 | 8.3 | 0.4716 | 0.0921 | 0.4350 |
+| shared 384 | 12.5 | 0.3060 | 0.0571 | 0.2773 |
+| shared 512 | 16.7 | 0.2342 | 0.0383 | 0.2112 |
+| shared 768 | 25.0 | 0.1612 | 0.0193 | 0.1470 |
+
+  - Almost all of the own-64 loss is on the key side (0.664 with only keys squeezed, 0.087 with only queries).
+    Queries are two thirds of the parameters.
+  - One shared 384-direction projection loses less than half of what own 64 loses, with a projection a quarter
+    the size. The heads of this layer read overlapping directions.
+- **Reads.** Share of each trained full-reader neuron's pre-activation variance (seed 0, 100M) that a linear read
+  of something smaller reproduces, median over neurons: from its own head's native 128-d vector 0.879 (query) and
+  0.880 (key), tenth percentile 0.762 and 0.804; from a shared projection of 256 / 384 / 512 directions 0.917 /
+  0.941 / 0.955 (query) and 0.915 / 0.937 / 0.950 (key). So trained neurons take about 12% of what they read from
+  outside their own head's subspace, and a shared 256-direction projection already covers more of what they read
+  than their own head's full projection. After 10M token-steps (`runs/cost_r1/n256`, from an earlier scratch run of
+  the same code) the own-head figures were 0.959 and 0.917: the reach outside grows with training.
+- **Pairs.** Cosine between the read directions of the two neurons that began as the + and - side of one ICA
+  axis: -1 at the start; after 100M, median -0.462 (query) and -0.287 (key), none below -0.9. So the two halves
+  of a pair become different neurons, and a design that gives each pair one shared read direction would take away
+  something training uses. That idea is dropped without a run.
+- What these cannot show: they are measurements before training (squeeze) or of one trained design (reads,
+  pairs). The frozen own-64 design loses 0.66 by the squeeze measure and still trains to 0.33, so the squeeze
+  ranks starting points, it does not predict trained results. Variance explained is weighted towards the
+  directions with most variance, which need not be the ones attention depends on. One layer.
+- Sizes a shared-projection design would have, by the parameter formula (not run): projection R x 2,048 once,
+  mixing weights 24 heads x 256 x R, write directions 12.5%: 45.8% of native Q+K at R = 256, 62.5% at R = 384,
+  79.2% at R = 512. The frozen own-64 design is 68.9%.
+- Proposed to Eric, not started: (1) a shared frozen projection for the whole layer at R = 256 and 384; (2)
+  query rank 32 with full-rank keys (same projection size as own 64). Three 10M screens at the 7% cap against the
+  frozen own-64 design (0.4623) and the full design (0.3791). (1) changes neuron code, so it would go to the
+  Opus 5.5 agent.
+- New files: `analysis/reading_path.py`, `tests/test_reading_path.py` (toy).
+
+### 2026-12-27: the counting baseline: attention rebuilt from token identity alone (16:55)
+
+Eric asked (16:45) whether storing and counting which tokens go with which heads would do the same job as the
+neurons. This measures the strongest simple version of that.
+
+- command: `python analysis/token_only.py --cache ~/.cache/qkn/Qwen3-1.7B_L12` (CPU, about 3 minutes), and first
+  the same with `--no-first --out runs/token_only_no_first.json`. Model: Qwen/Qwen3-1.7B layer 12, original
+  weights, no neurons, no training. Data: per-token averages counted over the first 3,000 cached training
+  sequences (3,072,000 tokens, 54,051 distinct tokens of a 151,936 vocabulary); scored on the 24 held-out
+  documents, where 95.0% of positions hold a token counted at least 10 times.
+- What it does: every position's input to this layer's attention is replaced by the average input over all
+  counted positions holding the same token, and the layer's own query and key projections, norm, rotary
+  embedding and softmax then run as usual. So attention is rebuilt from token identity and distance alone.
+  The default gives the first position of a sequence its own average, because these heads rest most of their
+  attention there whatever token it is.
+
+| Queries and keys built from | Attention-pattern KL, first position has its own row | without that row |
+|---|---|---|
+| the token table, both | 1.3505 | 3.1795 |
+| the table for queries, real keys | 1.4237 | 1.4237 |
+| real queries, the table for keys | 0.7676 | 2.9242 |
+
+  For scale on the same documents: uniform attention 3.045; the trained neurons 0.2531 (seed 0, 7% cap).
+- Reading: token identity carries a real part of where this layer's heads look (1.35 against 3.05 for uniform)
+  but leaves a gap of more than five times to the neurons. Context matters on both sides, more for the queries
+  (1.42 with real keys) than for the keys (0.77 with real queries). Per head the table ranges from 0.48 to 2.30.
+- I first reported the run without the first-position row (3.18, "about as bad as uniform") to Eric with a
+  warning that it was unfair. It was: 1.35 is the number to use.
+- Size of the table: 151,936 x 2,048 = 311M numbers, 49.5 times the layer's native query and key weights.
+- What this cannot show: this is one way to count (a token's average input). A table of scores per pair of
+  tokens could do somewhat better and would be far larger. It says nothing about a learned network that reads
+  context, which is what the neurons are.
+- New files: `analysis/token_only.py`, `tests/test_token_only.py` (toy).
+
+### 2026-12-27: Qwen/Qwen3-1.7B layer 12, cap 0.1, seed 0
+
+- command: `python train.py --out runs/cost_100M/n256_r64_frozenP_cap10 --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --lr 6e-4 --enc-rank 64 --freeze-proj --rate-cap 0.10`
+- variant: r64_frozenP (256 neurons/head, factored encoder U P, rank 64, P frozen); neuron params 68.9% of native Q+K (4334592 stored, 1188864 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 100.00M training tokens (6.25 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.009976, kl_attn_pattern 0.2716, attn_output_nmse 0.1604, q_neurons_active_per_token 18.38, k_neurons_active_per_token 18.61, q_dead_fraction 0, k_dead_fraction 0
+- results: `runs/cost_100M/n256_r64_frozenP_cap10/results.json`
+
+### 2026-12-27: reading of the frozen rank-64 reader at a 10% cap, 100M (17:30)
+
+Run: the entry above (`runs/cost_100M/n256_r64_frozenP_cap10`, 16:04 to 17:26, through `scripts/train_guarded.sh`,
+which did not stop it). Seed 0, lr 6e-4, 68.9% of native Q+K.
+
+| Token-steps | Frozen rank 64, 10% cap | Full design, 7% cap (seed 0) |
+|---|---|---|
+| 10M | 0.3815 / 0.01445 | 0.3953 / 0.01444 |
+| 30M | 0.3142 / 0.01170 | 0.3110 / 0.01117 |
+| 50M | 0.2918 / 0.01091 | 0.2847 / 0.01005 |
+| 70M | 0.2829 / 0.01044 | 0.2722 / 0.00945 |
+| 100M | 0.2716 / 0.00998 | 0.2531 / 0.00879 |
+
+- At full length the cheap reader at a 10% cap is 7.3% worse on attention-pattern KL and 13.5% worse on next-token
+  KL than the full design at 7%, with 18.4 / 18.6 neurons firing per token against 13.2 / 13.4, at a third of the
+  size. Level at 10M (as the short screens said), behind from 30M on. This is what I expected ("a few percent
+  behind, not level") and more than a few percent on next-token KL.
+- Against the same reader at the 7% cap (0.3296 / 0.01189): 17.6% / 16.1% better.
+- No dead neurons at any eval; busiest neuron 9.8% (query) and 10.2% (key).
+- What this cannot show: one seed. It does not say whether neurons under a 10% cap are as readable.
+- This closes the cost line of work for now (see the next entry).
+
+### 2026-12-27: change of goal (17:15)
+
+Eric, after working through what the size figure means: the full design at every layer would add about 11.5% to
+the whole model (query and key matrices are 10.2% of Qwen3-1.7B's parameters), so size is a smaller matter than
+he had taken it to be. New goal: the lowest KL to the base model, so that swapping the neurons in costs as little
+capability as possible. Keep the cost and firing-count findings as they are ("foundational"), save the work, and
+look for existing methods that improve this kind of sparse layer, or hill-climb on KL.
+
+- What carries over from today: fidelity follows the number of neurons firing per token (about 29% less
+  attention-pattern KL for twice the firing). A looser cap is not what he wants, so every comparison from here on
+  is at the 7% cap, and reports the firing count beside the KL. In the 7% runs about 13.3 neurons fire per token
+  where the cap would allow 17.9, so some of any gain may come from using the cap more fully; that has to be
+  told apart from training better.
+- Baselines to beat (seed 0, 7% cap): 0.3791 / 0.01406 after 10M token-steps (second seed 0.3794 / 0.01396);
+  0.2531 / 0.00879 after 100M. The post reports 0.200 / 0.0062 for the same design.
+- Candidates, from the post's appendix and a literature check (alphaXiv search, 17:20): the post's own recipe
+  (orthogonalised per-head optimizer with fixed norms; standardised key pre-activations), which the post shows
+  reaches 0.200 with this exact design; end-to-end training on the model's output KL (Braun et al. 2024); an
+  activation without shrinkage (JumpReLU, Rajamanoharan et al. 2024; Gated SAEs, 2404.16014); more updates per
+  token (batch 2 was 3.5% / 5.2% better at 10M); more or fresher data ("Scaling Laws for SAE Training Data",
+  2611.07756, not yet read).
