@@ -1,0 +1,61 @@
+{
+  "model": "Qwen/Qwen3-1.7B",
+  "layer": 12,
+  "date": "2026-12-27",
+  "command": "python analysis/controls.py",
+  "dtype": "float32",
+  "documents": 24,
+  "tokens": 24576,
+  "skipped_query_positions": 32,
+  "units": "nats; KL(native || modified)",
+  "cross_entropy_per_token": 3.018214146296183,
+  "native": {
+    "what": "native layer recomputed by hand (noise floor)",
+    "kl_attn_pattern": 0.0,
+    "kl_next_token": -3.117565858246074e-10,
+    "kl_next_token_sem_over_docs": 5.909133836887647e-10,
+    "kl_next_token_over_cross_entropy": -1.032917383304896e-10
+  },
+  "uniform": {
+    "what": "uniform attention over causal positions, native values",
+    "kl_attn_pattern": 3.045463820298513,
+    "kl_next_token": 0.08495702765261133,
+    "kl_next_token_sem_over_docs": 0.003951468913462857,
+    "kl_next_token_over_cross_entropy": 0.02814811127860718
+  },
+  "first_token": {
+    "what": "all attention on position 0, native values",
+    "kl_attn_pattern": null,
+    "kl_next_token": 0.0717968634950618,
+    "kl_next_token_sem_over_docs": 0.0037734629848499156,
+    "kl_next_token_over_cross_entropy": 0.023787862628358455,
+    "note": "kl_attn_pattern is infinite: native attention has mass on other positions"
+  },
+  "removed": {
+    "what": "attention block output set to zero",
+    "kl_attn_pattern": null,
+    "kl_next_token": 0.06248546469335755,
+    "kl_next_token_sem_over_docs": 0.0034369783489321326,
+    "kl_next_token_over_cross_entropy": 0.020702793660296405
+  },
+  "mean_ablated": {
+    "what": "attention block output replaced by its mean over all held-out positions",
+    "kl_attn_pattern": null,
+    "kl_next_token": 0.061147062573581934,
+    "kl_next_token_sem_over_docs": 0.0031855050611954015,
+    "kl_next_token_over_cross_entropy": 0.020259351924587214
+  },
+  "checks": {
+    "uniform_pattern_max_abs_error": 2.9802322387695312e-08,
+    "uniform_attend_vs_attn_forward_max_abs_diff": 0.0,
+    "residual_max_abs_error": {
+      "native": 0.0,
+      "uniform": 0.0,
+      "first_token": 0.0,
+      "removed": 0.0,
+      "mean_ablated": 0.0
+    },
+    "uniform_first_batch_kl_via_swapped_q_proj": 0.09449724853038788,
+    "uniform_first_batch_kl_via_output_hook": 0.09449724107980728
+  }
+}

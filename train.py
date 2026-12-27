@@ -19,9 +19,10 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from qkn.attn import (attn_forward, block_inputs, full_attention_layers, get_attn, n_query_heads,
                       pattern_kl, query_weight)
+from qkn.cache import ActCache
 from qkn.data import batches, heldout_and_train
 from qkn.metrics import evaluate
-from qkn.neurons import HeadNeurons, init_split_sign_ica, n_params, rate_cap_penalty
+from qkn.neurons import init_split_sign_ica, make_neurons, n_params, rate_cap_penalty
 
 
 def pick_device(name: str) -> str:
@@ -53,13 +54,72 @@ def load_model(name: str, dtype):
         return AutoModelForImageTextToText.from_pretrained(name, dtype=dtype)
 
 
-def build(model, layer: int, neurons_per_head: int | None):
+def build(model, layer: int, neurons_per_head: int | None, enc_rank: int | None = None,
+          freeze_proj: bool = False):
+    """The layer's attention module and fresh (uninitialised) query and key neuron modules.
+
+    neurons_per_head: default 2 x head_dim; either even and at most 2 x head_dim, or a multiple
+        2 x head_dim x m (m >= 2 split-sign bases).
+    enc_rank: None for the full encoder W, else a factored encoder U P of that rank (<= head_dim).
+    freeze_proj: keep P at its initial value (factored encoder only).
+    """
     attn = get_attn(model, layer)
     d, hd = attn.k_proj.in_features, attn.head_dim
     n = neurons_per_head or 2 * hd
-    qn = HeadNeurons(d, n_query_heads(attn), hd, n)
-    kn = HeadNeurons(d, attn.k_proj.out_features // hd, hd, n)
+    if n % 2 or n <= 0 or (n > 2 * hd and n % (2 * hd)):
+        raise ValueError(f"neurons_per_head must be even and at most 2 x head_dim = {2 * hd}, or a multiple of "
+                         f"{2 * hd} (one split-sign basis each), got {n}")
+    if enc_rank is not None and not 0 < enc_rank <= hd:
+        raise ValueError(f"enc_rank must be in 1..head_dim = {hd}, got {enc_rank} (larger ranks are not supported)")
+    qn = make_neurons(d, n_query_heads(attn), hd, n, enc_rank, freeze_proj)
+    kn = make_neurons(d, attn.k_proj.out_features // hd, hd, n, enc_rank, freeze_proj)
     return attn, qn, kn
+
+
+def build_from_args(model, cfg):
+    """build() from a checkpoint's saved args (a dict or Namespace). Fields that older
+    checkpoints lack (enc_rank, freeze_proj) take their defaults."""
+    get = cfg.get if isinstance(cfg, dict) else lambda k, d=None: getattr(cfg, k, d)
+    return build(model, get("layer"), get("neurons_per_head"), get("enc_rank"), bool(get("freeze_proj", False)))
+
+
+def variant_suffix(neurons_per_head: int | None, enc_rank: int | None, freeze_proj: bool, head_dim: int) -> str:
+    """'' for the default variant, else e.g. '_n192_r128_frozenP'."""
+    s = ""
+    if neurons_per_head and neurons_per_head != 2 * head_dim:
+        s += f"_n{neurons_per_head}"
+    if enc_rank is not None:
+        s += f"_r{enc_rank}"
+    if freeze_proj:
+        s += "_frozenP"
+    return s
+
+
+def describe_variant(qn) -> str:
+    enc = "full encoder W" if qn.enc_rank is None else (
+        f"factored encoder U P, rank {qn.enc_rank}" + (", P frozen" if qn.freeze_proj else ""))
+    bases = qn.n_neurons // (2 * qn.head_dim)
+    return f"{qn.n_neurons} neurons/head" + (f" ({bases} split-sign bases)" if bases > 1 else "") + f", {enc}"
+
+
+def param_breakdown(qn, kn) -> dict:
+    """Stored parameter counts per module and name, plus totals (frozen P included in total)."""
+    out = {}
+    for side, mod in (("q", qn), ("k", kn)):
+        for name, p in mod.named_parameters():
+            out[f"{side}.{name}"] = p.numel()
+    out["trainable"] = sum(p.numel() for m in (qn, kn) for p in m.parameters() if p.requires_grad)
+    out["total"] = n_params(qn, kn)
+    return out
+
+
+def tilde(text) -> str:
+    """The repo is public, so what a run writes says `~` where the home folder's path would be."""
+    return str(text).replace(str(Path.home()), "~")
+
+
+def write_results(out: Path, log: dict) -> None:
+    (out / "results.json").write_text(tilde(json.dumps(log, indent=2)))
 
 
 def append_log(args, log: dict, out: Path) -> None:
@@ -73,23 +133,39 @@ def append_log(args, log: dict, out: Path) -> None:
             "k_neurons_active_per_token", "q_dead_fraction", "k_dead_fraction"]
     nums = ", ".join(f"{k} {last[k]:.4g}" for k in keys if k in last)
     data = args.data_files or f"{args.dataset} {args.dataset_name}"
+    cached = ""
+    if "cache" in log:
+        c = log["cache"]
+        cached = (f" ({c['epochs']:.2f} epochs over {c['unique_tokens'] / 1e6:.2f}M unique cached tokens "
+                  f"from `{c['dir']}`)")
+    variant = (f"- variant: {log.get('variant', 'baseline')}; neuron params {100 * log['param_budget']:.1f}% of "
+               f"native Q+K ({log.get('total_params', '?')} stored, {log.get('trainable_params', '?')} trained)"
+               + "".join(f"; basis {b} median |cos| with earlier bases {sorted(v)[len(v) // 2]:.3f} (middle key head)"
+                         + (f", rotated for key heads {log['init']['rotated_fallback'][b]}"
+                            if b in log["init"]["rotated_fallback"] else "")
+                         for b, v in log.get("init", {}).get("basis_similarity", {}).items()) + "\n")
+    entry = (f"\n### {date.today().isoformat()}: {toy}{args.model} layer {args.layer}, cap {args.rate_cap:g}, "
+             f"seed {args.seed}\n\n- command: `python {' '.join(sys.argv)}`\n{variant}- data: {data}, "
+             f"{last['train_tokens'] / 1e6:.2f}M training tokens{cached}, {last['tokens']} held-out tokens\n"
+             f"- {toy}numbers: {nums}\n- results: `{out / 'results.json'}`\n")
     with path.open("a") as f:
-        f.write(f"\n### {date.today().isoformat()}: {toy}{args.model} layer {args.layer}, cap {args.rate_cap:g}, "
-                f"seed {args.seed}\n\n- command: `python {' '.join(sys.argv)}`\n- data: {data}, "
-                f"{last['train_tokens'] / 1e6:.2f}M training tokens, {last['tokens']} held-out tokens\n"
-                f"- {toy}numbers: {nums}\n- results: `{out / 'results.json'}`\n")
+        f.write(tilde(entry))
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--model", default="Qwen/Qwen3-1.7B")
     ap.add_argument("--layer", type=int, default=12, help="0-indexed decoder layer")
-    ap.add_argument("--neurons-per-head", type=int, default=None, help="default: 2 x head_dim")
+    ap.add_argument("--neurons-per-head", type=int, default=None,
+                    help="default: 2 x head_dim; smaller (even) values keep the highest-variance ICA axes")
+    ap.add_argument("--enc-rank", type=int, default=None,
+                    help="factor each head's encoder as U P with P of this rank (<= head_dim); default: full W")
+    ap.add_argument("--freeze-proj", action="store_true", help="with --enc-rank: do not train P")
     ap.add_argument("--rate-cap", type=float, default=0.07)
     ap.add_argument("--tokens", type=float, default=100e6, help="training tokens")
     ap.add_argument("--seq-len", type=int, default=1024)
     ap.add_argument("--batch", type=int, default=8)
-    ap.add_argument("--lr", type=float, default=2e-4)
+    ap.add_argument("--lr", type=float, default=6e-4, help="chosen by a 5M-token check, see docs/LOG.md")
     ap.add_argument("--w-out", type=float, default=1.0, help="weight of the block-output term")
     ap.add_argument("--w-rate", type=float, default=100.0, help="weight of the rate-cap term")
     ap.add_argument("--calib-tokens", type=int, default=200_000)
@@ -104,7 +180,17 @@ def main() -> None:
     ap.add_argument("--device", default="auto")
     ap.add_argument("--dtype", default="float32", choices=["float32", "bfloat16", "float16"])
     ap.add_argument("--out", default=None)
+    ap.add_argument("--cache", default=None, help="directory written by cache_acts.py: train from saved layer inputs")
     args = ap.parse_args()
+    if args.freeze_proj and args.enc_rank is None:
+        raise SystemExit("--freeze-proj needs --enc-rank")
+    cache = ActCache(args.cache) if args.cache else None
+    if cache:
+        for k in ("model", "layer", "seq_len", "heldout_docs"):
+            if cache.meta[k] != getattr(args, k):
+                raise SystemExit(f"--cache was made with {k}={cache.meta[k]}, this run has {getattr(args, k)}")
+        for k in ("dataset", "dataset_name", "data_files", "split", "text_field"):
+            setattr(args, k, cache.meta[k])  # so the run records the data it really used
 
     torch.manual_seed(args.seed)
     dev = pick_device(args.device)
@@ -112,29 +198,63 @@ def main() -> None:
     tok = AutoTokenizer.from_pretrained(args.model)
     model = load_model(args.model, getattr(torch, args.dtype)).to(dev).eval()
     model.requires_grad_(False)
-    out = Path(args.out or f"runs/{args.model.split('/')[-1]}_L{args.layer}_cap{args.rate_cap:g}_seed{args.seed}")
+    try:
+        attn, qn, kn = build(model, args.layer, args.neurons_per_head, args.enc_rank, args.freeze_proj)
+    except ValueError as err:
+        raise SystemExit(str(err))
+    suffix = variant_suffix(args.neurons_per_head, args.enc_rank, args.freeze_proj, qn.head_dim)
+    args.variant = suffix.lstrip("_") or "baseline"
+    out = Path(args.out or f"runs/{args.model.split('/')[-1]}_L{args.layer}_cap{args.rate_cap:g}_seed{args.seed}{suffix}")
     out.mkdir(parents=True, exist_ok=True)
-    attn, qn, kn = build(model, args.layer, args.neurons_per_head)
     native = query_weight(attn).numel() + attn.k_proj.weight.numel()
-    budget = n_params(qn, kn) / native
+    counts = param_breakdown(qn, kn)
+    budget = counts["total"] / native
     print(f"device={dev}  layer={args.layer} (softmax layers: {full_attention_layers(model)})  "
-          f"heads={qn.n_heads}q/{kn.n_heads}k x {qn.head_dim}d, {qn.n_neurons} neurons each  "
-          f"neuron params = {100 * budget:.1f}% of native Q+K")
+          f"heads={qn.n_heads}q/{kn.n_heads}k x {qn.head_dim}d, variant {args.variant}: {describe_variant(qn)}")
+    print("neuron params: " + ", ".join(f"{k} {v:,}" for k, v in counts.items() if "." in k))
+    print(f"neuron params = {counts['total']:,} stored ({counts['trainable']:,} trained) against {native:,} native "
+          f"Q+K = {100 * budget:.1f}% (trained {100 * counts['trainable'] / native:.1f}%)")
 
-    held, texts = heldout_and_train(tok, args.dataset, args.dataset_name or None, args.split, args.text_field,
-                                    args.seq_len, args.heldout_docs, args.data_files)
-    stream = batches(tok, texts, args.seq_len, args.batch)
+    per_step = args.batch * args.seq_len
+    total = int(args.tokens // per_step)
+    if cache:
+        held, dtype = cache.heldout, attn.k_proj.weight.dtype
+        pos = tuple(p.to(dev, dtype) for p in cache.pos)
+        calib_inputs = (cache.read(range(i, min(i + args.batch, cache.n_seq)))
+                        for i in range(0, cache.n_seq, args.batch))
+        train_inputs = ((h.to(dev).to(dtype), pos) for h in cache.shuffled(args.batch, total, args.seed))
+        n_calib = min(args.calib_tokens, cache.n_seq * (args.seq_len - 16))
+        epochs = total * per_step / cache.tokens
+        print(f"cache {tilde(cache.path)}: {cache.tokens} unique tokens, {epochs:.2f} epochs"
+              + (" (the data repeats)" if epochs > 1 else "") + f", {n_calib} calibration tokens")
+    else:
+        held, texts = heldout_and_train(tok, args.dataset, args.dataset_name or None, args.split, args.text_field,
+                                        args.seq_len, args.heldout_docs, args.data_files)
+        stream = batches(tok, texts, args.seq_len, args.batch)
+        train_inputs = (block_inputs(model, args.layer, ids.to(dev)) for ids in stream)
+        calib_inputs = (h for h, _ in train_inputs)
+        n_calib = args.calib_tokens
 
     # calibration activations for the ICA init, skipping the first 16 positions of each sequence
     calib = []
-    while sum(c.shape[0] for c in calib) < args.calib_tokens:
-        h, _ = block_inputs(model, args.layer, next(stream).to(dev))
+    while sum(c.shape[0] for c in calib) < n_calib:
+        h = next(calib_inputs)
         calib.append(h[:, 16:].flatten(0, 1).float().cpu())
-    calib = torch.cat(calib)[: args.calib_tokens]
+    calib = torch.cat(calib)[:n_calib]
     t0 = time.time()
-    init_split_sign_ica(qn, kn, query_weight(attn), attn.k_proj.weight, calib, rate=None, seed=args.seed)
+    init_info = init_split_sign_ica(qn, kn, query_weight(attn), attn.k_proj.weight, calib, rate=None,
+                                    seed=args.seed)
+    for b, sims in init_info["basis_similarity"].items():
+        rot = init_info["rotated_fallback"].get(b, [])
+        print(f"basis {b}: median largest |cos| with earlier bases (whitened), per key head: "
+              + " ".join(f"{x:.3f}" for x in sims) + (f"; rotated fallback for key heads {rot}" if rot else ""))
     qn.to(dev); kn.to(dev)
-    log = {"args": vars(args), "param_budget": budget, "evals": []}
+    log = {"args": vars(args), "variant": f"{args.variant} ({describe_variant(qn)})", "param_budget": budget,
+           "total_params": counts["total"], "trainable_params": counts["trainable"],
+           "native_qk_params": native, "param_counts": counts, "init": init_info, "evals": []}
+    if cache:
+        log["cache"] = {"dir": str(cache.path), "unique_tokens": cache.tokens, "epochs": epochs,
+                        "model_dtype": cache.meta["dtype"], "stored_dtype": cache.meta["stored_dtype"]}
     exact = evaluate(model, args.layer, qn, kn, held[:4])
     log["init_zero_bias"] = exact
     print(f"ICA init {time.time() - t0:.0f}s. zero-bias check: attn KL {exact['kl_attn_pattern']:.2e}, "
@@ -148,19 +268,18 @@ def main() -> None:
     ev["train_tokens"] = 0
     log["evals"].append(ev)
     print("after bias init:", json.dumps(ev))
+    # the starting point, kept so that later analyses can separate what training did from the init
+    torch.save({"qn": qn.state_dict(), "kn": kn.state_dict(), "args": vars(args)}, out / "ckpt_init.pt")
 
     opt = torch.optim.AdamW([
-        {"params": [qn.W, qn.D, kn.W, kn.D], "lr": args.lr},
+        {"params": qn.encoder_params() + [qn.D] + kn.encoder_params() + [kn.D], "lr": args.lr},
         {"params": [qn.b, kn.b, qn.g, kn.g], "lr": args.lr},
     ], betas=(0.9, 0.95), weight_decay=0.0)
-    per_step = args.batch * args.seq_len
-    total = int(args.tokens // per_step)
     next_eval = args.eval_every
     t0 = time.time()
     for step in range(total):
-        ids = next(stream).to(dev)
+        h, pos = next(train_inputs)
         with torch.no_grad():
-            h, pos = block_inputs(model, args.layer, ids)
             out_n, lp_n = attn_forward(attn, h, pos)
         out_s, lp_s = attn_forward(attn, h, pos, qn, kn)
         l_attn = pattern_kl(lp_n, lp_s).mean()
@@ -185,8 +304,8 @@ def main() -> None:
             log["evals"].append(ev)
             print("eval:", json.dumps(ev), flush=True)
             torch.save({"qn": qn.state_dict(), "kn": kn.state_dict(), "args": vars(args)}, out / "ckpt_last.pt")
-            (out / "results.json").write_text(json.dumps(log, indent=2))
-    (out / "results.json").write_text(json.dumps(log, indent=2))
+            write_results(out, log)
+    write_results(out, log)
     append_log(args, log, out)
     print(f"done. results in {out / 'results.json'}")
 

@@ -1,0 +1,1067 @@
+{
+  "run_a": "runs/Qwen3-1.7B_L12_cap0.07_seed0",
+  "run_b": "runs/Qwen3-1.7B_L12_cap0.07_seed1",
+  "cache": "~/.cache/qkn/Qwen3-1.7B_L12",
+  "ckpts": {
+    "init": "ckpt_init.pt",
+    "final": "ckpt_last.pt"
+  },
+  "model": "Qwen/Qwen3-1.7B",
+  "layer": 12,
+  "r_min": 0.7,
+  "tokens": 24576,
+  "query": {
+    "neurons": 4096,
+    "stay": {
+      "seed_a": {
+        "share": 0.02294921875,
+        "median_r": 0.39565494656562805
+      },
+      "seed_b": {
+        "share": 0.0234375,
+        "median_r": 0.39567503333091736
+      }
+    },
+    "cross_init": {
+      "share": 0.472412109375,
+      "median_r": 0.6644691824913025
+    },
+    "cross_final": {
+      "share": 0.19091796875,
+      "median_r": 0.4880679249763489
+    },
+    "table": {
+      "counts": {
+        "both": 655,
+        "init_only": 1280,
+        "final_only": 127,
+        "neither": 2034
+      },
+      "shares": {
+        "both": 0.159912109375,
+        "init_only": 0.3125,
+        "final_only": 0.031005859375,
+        "neither": 0.49658203125
+      },
+      "p_final_given_init": 0.3385012919896641,
+      "p_final_given_not_init": 0.05876908838500694
+    },
+    "inherited": {
+      "matched_after_training": 782,
+      "same_partner": 595,
+      "same_partner_share": 0.7608695652173914,
+      "strict": 37,
+      "strict_share": 0.04731457800511509,
+      "remainder": 187,
+      "remainder_share": 0.2391304347826087,
+      "remainder_matched_at_init_other_partner": 60,
+      "remainder_not_matched_at_init": 127,
+      "median_init_r_of_final_pair_inherited": 0.9507269263267517,
+      "median_init_r_of_final_pair_remainder": 0.4004693031311035,
+      "remainder_final_pair_init_r_above_0.5": 75
+    },
+    "stay_a_by_final_match": {
+      "matched": {
+        "share": 0.08439897745847702,
+        "median_r": 0.4994945228099823
+      },
+      "unmatched": {
+        "share": 0.008449004031717777,
+        "median_r": 0.3761116862297058
+      }
+    },
+    "wrong_head": {
+      "init": {
+        "share": 0.001708984375,
+        "median_r": 0.21120214462280273,
+        "same_key_head": {
+          "share": 0.0029296875,
+          "median_r": 0.22426897287368774
+        },
+        "other_key_head": {
+          "share": 0.00048828125,
+          "median_r": 0.19777317345142365
+        }
+      },
+      "final": {
+        "share": 0.025146484375,
+        "median_r": 0.2733033001422882,
+        "same_key_head": {
+          "share": 0.03076171875,
+          "median_r": 0.2836274802684784
+        },
+        "other_key_head": {
+          "share": 0.01953125,
+          "median_r": 0.26170939207077026
+        }
+      }
+    },
+    "trained_vs_other_start": {
+      "a_final_vs_b_init": {
+        "share": 0.013671875,
+        "median_r": 0.2964586913585663
+      },
+      "b_final_vs_a_init": {
+        "share": 0.016357421875,
+        "median_r": 0.2990979552268982
+      }
+    }
+  },
+  "key": {
+    "neurons": 2048,
+    "stay": {
+      "seed_a": {
+        "share": 0.09228515625,
+        "median_r": 0.2199626863002777
+      },
+      "seed_b": {
+        "share": 0.095703125,
+        "median_r": 0.21806073188781738
+      }
+    },
+    "cross_init": {
+      "share": 0.40625,
+      "median_r": 0.5692221522331238
+    },
+    "cross_final": {
+      "share": 0.26416015625,
+      "median_r": 0.5298348665237427
+    },
+    "table": {
+      "counts": {
+        "both": 439,
+        "init_only": 393,
+        "final_only": 102,
+        "neither": 1114
+      },
+      "shares": {
+        "both": 0.21435546875,
+        "init_only": 0.19189453125,
+        "final_only": 0.0498046875,
+        "neither": 0.5439453125
+      },
+      "p_final_given_init": 0.5276442307692307,
+      "p_final_given_not_init": 0.08388157894736842
+    },
+    "inherited": {
+      "matched_after_training": 541,
+      "same_partner": 421,
+      "same_partner_share": 0.7781885397412199,
+      "strict": 149,
+      "strict_share": 0.2754158964879852,
+      "remainder": 120,
+      "remainder_share": 0.22181146025878004,
+      "remainder_matched_at_init_other_partner": 18,
+      "remainder_not_matched_at_init": 102,
+      "median_init_r_of_final_pair_inherited": 0.925678551197052,
+      "median_init_r_of_final_pair_remainder": 0.28907421231269836,
+      "remainder_final_pair_init_r_above_0.5": 39
+    },
+    "stay_a_by_final_match": {
+      "matched": {
+        "share": 0.31792977452278137,
+        "median_r": 0.6018089056015015
+      },
+      "unmatched": {
+        "share": 0.01128069031983614,
+        "median_r": 0.17115123569965363
+      }
+    },
+    "wrong_head": {
+      "init": {
+        "share": 0.04296875,
+        "median_r": 0.11001963913440704
+      },
+      "final": {
+        "share": 0.0546875,
+        "median_r": 0.33819809556007385
+      }
+    },
+    "trained_vs_other_start": {
+      "a_final_vs_b_init": {
+        "share": 0.08251953125,
+        "median_r": 0.2558365762233734
+      },
+      "b_final_vs_a_init": {
+        "share": 0.0771484375,
+        "median_r": 0.25402557849884033
+      }
+    }
+  },
+  "examples": {
+    "found_not_matched_at_init": [
+      {
+        "side": "key",
+        "head": 0,
+        "neuron_a": 70,
+        "neuron_b": 15,
+        "r_final": 0.9979665279388428,
+        "best_r_init": 0.41954663395881653,
+        "init_partner": 172,
+        "r_init_of_this_pair": 0.28907421231269836,
+        "stay_a": 0.4444296658039093,
+        "stay_b": 0.660240113735199,
+        "shared_top_tokens": 6,
+        "top_a": [
+          {
+            "doc": 18,
+            "pos": 0,
+            "before": "",
+            "token": "J",
+            "after": "ewish",
+            "activation": 10.3093
+          },
+          {
+            "doc": 10,
+            "pos": 0,
+            "before": "",
+            "token": "What",
+            "after": " is",
+            "activation": 10.2979
+          },
+          {
+            "doc": 13,
+            "pos": 0,
+            "before": "",
+            "token": "Will",
+            "after": " county",
+            "activation": 10.2829
+          },
+          {
+            "doc": 2,
+            "pos": 0,
+            "before": "",
+            "token": "Larry",
+            "after": " Kim",
+            "activation": 10.267
+          },
+          {
+            "doc": 22,
+            "pos": 0,
+            "before": "",
+            "token": "Business",
+            "after": " P",
+            "activation": 10.2594
+          },
+          {
+            "doc": 12,
+            "pos": 0,
+            "before": "",
+            "token": "Original",
+            "after": " URL",
+            "activation": 10.2558
+          },
+          {
+            "doc": 20,
+            "pos": 0,
+            "before": "",
+            "token": "\"This",
+            "after": " makes",
+            "activation": 10.2548
+          },
+          {
+            "doc": 14,
+            "pos": 0,
+            "before": "",
+            "token": "In",
+            "after": " the",
+            "activation": 10.25
+          }
+        ],
+        "top_b": [
+          {
+            "doc": 13,
+            "pos": 0,
+            "before": "",
+            "token": "Will",
+            "after": " county",
+            "activation": 14.1581
+          },
+          {
+            "doc": 10,
+            "pos": 0,
+            "before": "",
+            "token": "What",
+            "after": " is",
+            "activation": 14.1484
+          },
+          {
+            "doc": 21,
+            "pos": 0,
+            "before": "",
+            "token": "After",
+            "after": " speaking",
+            "activation": 14.1387
+          },
+          {
+            "doc": 18,
+            "pos": 0,
+            "before": "",
+            "token": "J",
+            "after": "ewish",
+            "activation": 14.0961
+          },
+          {
+            "doc": 12,
+            "pos": 0,
+            "before": "",
+            "token": "Original",
+            "after": " URL",
+            "activation": 14.0833
+          },
+          {
+            "doc": 15,
+            "pos": 0,
+            "before": "",
+            "token": "Bar",
+            "after": "bara",
+            "activation": 14.0713
+          },
+          {
+            "doc": 14,
+            "pos": 0,
+            "before": "",
+            "token": "In",
+            "after": " the",
+            "activation": 14.0654
+          },
+          {
+            "doc": 2,
+            "pos": 0,
+            "before": "",
+            "token": "Larry",
+            "after": " Kim",
+            "activation": 14.0598
+          }
+        ]
+      },
+      {
+        "side": "key",
+        "head": 3,
+        "neuron_a": 63,
+        "neuron_b": 140,
+        "r_final": 0.9973502159118652,
+        "best_r_init": 0.6366351246833801,
+        "init_partner": 140,
+        "r_init_of_this_pair": 0.6366351246833801,
+        "stay_a": 0.07302631437778473,
+        "stay_b": 0.09508033841848373,
+        "shared_top_tokens": 7,
+        "top_a": [
+          {
+            "doc": 11,
+            "pos": 31,
+            "before": " he",
+            "token": " sa",
+            "after": "ith",
+            "activation": 29.793
+          },
+          {
+            "doc": 7,
+            "pos": 1,
+            "before": "You",
+            "token": " have",
+            "after": " to",
+            "activation": 29.443
+          },
+          {
+            "doc": 14,
+            "pos": 1,
+            "before": "In",
+            "token": " the",
+            "after": " golden",
+            "activation": 29.3842
+          },
+          {
+            "doc": 16,
+            "pos": 7,
+            "before": " ",
+            "token": "2",
+            "after": "2",
+            "activation": 29.1348
+          },
+          {
+            "doc": 10,
+            "pos": 21,
+            "before": " largely",
+            "token": " int",
+            "after": "angible",
+            "activation": 28.9243
+          },
+          {
+            "doc": 6,
+            "pos": 11,
+            "before": " HAS",
+            "token": " EX",
+            "after": "PI",
+            "activation": 28.8237
+          },
+          {
+            "doc": 19,
+            "pos": 3,
+            "before": " ",
+            "token": "2",
+            "after": "3",
+            "activation": 28.6517
+          },
+          {
+            "doc": 15,
+            "pos": 19,
+            "before": " ",
+            "token": "1",
+            "after": "4",
+            "activation": 28.4595
+          }
+        ],
+        "top_b": [
+          {
+            "doc": 11,
+            "pos": 31,
+            "before": " he",
+            "token": " sa",
+            "after": "ith",
+            "activation": 29.3641
+          },
+          {
+            "doc": 7,
+            "pos": 1,
+            "before": "You",
+            "token": " have",
+            "after": " to",
+            "activation": 28.5405
+          },
+          {
+            "doc": 15,
+            "pos": 19,
+            "before": " ",
+            "token": "1",
+            "after": "4",
+            "activation": 28.1865
+          },
+          {
+            "doc": 14,
+            "pos": 1,
+            "before": "In",
+            "token": " the",
+            "after": " golden",
+            "activation": 28.1439
+          },
+          {
+            "doc": 16,
+            "pos": 7,
+            "before": " ",
+            "token": "2",
+            "after": "2",
+            "activation": 28.1258
+          },
+          {
+            "doc": 19,
+            "pos": 3,
+            "before": " ",
+            "token": "2",
+            "after": "3",
+            "activation": 27.7277
+          },
+          {
+            "doc": 6,
+            "pos": 11,
+            "before": " HAS",
+            "token": " EX",
+            "after": "PI",
+            "activation": 27.6247
+          },
+          {
+            "doc": 12,
+            "pos": 6,
+            "before": "www",
+            "token": ".th",
+            "after": "ereg",
+            "activation": 27.6051
+          }
+        ]
+      },
+      {
+        "side": "key",
+        "head": 2,
+        "neuron_a": 75,
+        "neuron_b": 173,
+        "r_final": 0.9927300810813904,
+        "best_r_init": 0.49941882491111755,
+        "init_partner": 81,
+        "r_init_of_this_pair": 0.08894840627908707,
+        "stay_a": 0.2670968174934387,
+        "stay_b": 0.335822731256485,
+        "shared_top_tokens": 3,
+        "top_a": [
+          {
+            "doc": 5,
+            "pos": 0,
+            "before": "",
+            "token": "|",
+            "after": "general",
+            "activation": 5.5761
+          },
+          {
+            "doc": 6,
+            "pos": 0,
+            "before": "",
+            "token": "Proposal",
+            "after": " Writer",
+            "activation": 5.5463
+          },
+          {
+            "doc": 9,
+            "pos": 0,
+            "before": "",
+            "token": "-",
+            "after": " PhD",
+            "activation": 5.5341
+          },
+          {
+            "doc": 20,
+            "pos": 0,
+            "before": "",
+            "token": "\"This",
+            "after": " makes",
+            "activation": 5.5281
+          },
+          {
+            "doc": 17,
+            "pos": 0,
+            "before": "",
+            "token": "B",
+            "after": "logger",
+            "activation": 5.5162
+          },
+          {
+            "doc": 15,
+            "pos": 0,
+            "before": "",
+            "token": "Bar",
+            "after": "bara",
+            "activation": 5.4903
+          },
+          {
+            "doc": 1,
+            "pos": 0,
+            "before": "",
+            "token": "Amazon",
+            "after": ".com",
+            "activation": 5.4797
+          },
+          {
+            "doc": 11,
+            "pos": 0,
+            "before": "",
+            "token": "Ps",
+            "after": "alm",
+            "activation": 5.479
+          }
+        ],
+        "top_b": [
+          {
+            "doc": 18,
+            "pos": 0,
+            "before": "",
+            "token": "J",
+            "after": "ewish",
+            "activation": 6.9315
+          },
+          {
+            "doc": 3,
+            "pos": 0,
+            "before": "",
+            "token": "Ge",
+            "after": "ot",
+            "activation": 6.9241
+          },
+          {
+            "doc": 2,
+            "pos": 0,
+            "before": "",
+            "token": "Larry",
+            "after": " Kim",
+            "activation": 6.9232
+          },
+          {
+            "doc": 13,
+            "pos": 0,
+            "before": "",
+            "token": "Will",
+            "after": " county",
+            "activation": 6.9133
+          },
+          {
+            "doc": 10,
+            "pos": 0,
+            "before": "",
+            "token": "What",
+            "after": " is",
+            "activation": 6.9109
+          },
+          {
+            "doc": 20,
+            "pos": 0,
+            "before": "",
+            "token": "\"This",
+            "after": " makes",
+            "activation": 6.9107
+          },
+          {
+            "doc": 15,
+            "pos": 0,
+            "before": "",
+            "token": "Bar",
+            "after": "bara",
+            "activation": 6.8995
+          },
+          {
+            "doc": 17,
+            "pos": 0,
+            "before": "",
+            "token": "B",
+            "after": "logger",
+            "activation": 6.8925
+          }
+        ]
+      }
+    ],
+    "inherited": [
+      {
+        "side": "key",
+        "head": 3,
+        "neuron_a": 47,
+        "neuron_b": 119,
+        "r_final": 0.999542772769928,
+        "best_r_init": 0.9996586441993713,
+        "init_partner": 119,
+        "r_init_of_this_pair": 0.9996586441993713,
+        "stay_a": 0.998555064201355,
+        "stay_b": 0.9983253479003906,
+        "shared_top_tokens": 7,
+        "top_a": [
+          {
+            "doc": 15,
+            "pos": 19,
+            "before": " ",
+            "token": "1",
+            "after": "4",
+            "activation": 252.4171
+          },
+          {
+            "doc": 19,
+            "pos": 3,
+            "before": " ",
+            "token": "2",
+            "after": "3",
+            "activation": 251.7939
+          },
+          {
+            "doc": 14,
+            "pos": 1,
+            "before": "In",
+            "token": " the",
+            "after": " golden",
+            "activation": 250.6614
+          },
+          {
+            "doc": 20,
+            "pos": 4,
+            "before": " ",
+            "token": "3",
+            "after": "0",
+            "activation": 250.3191
+          },
+          {
+            "doc": 18,
+            "pos": 6,
+            "before": " ",
+            "token": "3",
+            "after": "0",
+            "activation": 248.6943
+          },
+          {
+            "doc": 16,
+            "pos": 7,
+            "before": " ",
+            "token": "2",
+            "after": "2",
+            "activation": 247.8807
+          },
+          {
+            "doc": 9,
+            "pos": 24,
+            "before": " (+",
+            "token": "6",
+            "after": "1",
+            "activation": 247.5211
+          },
+          {
+            "doc": 7,
+            "pos": 1,
+            "before": "You",
+            "token": " have",
+            "after": " to",
+            "activation": 245.6636
+          }
+        ],
+        "top_b": [
+          {
+            "doc": 15,
+            "pos": 19,
+            "before": " ",
+            "token": "1",
+            "after": "4",
+            "activation": 253.7704
+          },
+          {
+            "doc": 20,
+            "pos": 4,
+            "before": " ",
+            "token": "3",
+            "after": "0",
+            "activation": 253.3968
+          },
+          {
+            "doc": 19,
+            "pos": 3,
+            "before": " ",
+            "token": "2",
+            "after": "3",
+            "activation": 253.0558
+          },
+          {
+            "doc": 14,
+            "pos": 1,
+            "before": "In",
+            "token": " the",
+            "after": " golden",
+            "activation": 251.8287
+          },
+          {
+            "doc": 7,
+            "pos": 58,
+            "before": " throughout",
+            "token": " the",
+            "after": " years",
+            "activation": 250.235
+          },
+          {
+            "doc": 18,
+            "pos": 6,
+            "before": " ",
+            "token": "3",
+            "after": "0",
+            "activation": 249.7335
+          },
+          {
+            "doc": 16,
+            "pos": 7,
+            "before": " ",
+            "token": "2",
+            "after": "2",
+            "activation": 248.7359
+          },
+          {
+            "doc": 9,
+            "pos": 24,
+            "before": " (+",
+            "token": "6",
+            "after": "1",
+            "activation": 247.9785
+          }
+        ]
+      },
+      {
+        "side": "key",
+        "head": 1,
+        "neuron_a": 95,
+        "neuron_b": 225,
+        "r_final": 0.9994723796844482,
+        "best_r_init": 0.9996628165245056,
+        "init_partner": 225,
+        "r_init_of_this_pair": 0.9996628165245056,
+        "stay_a": 0.9981953501701355,
+        "stay_b": 0.9981573224067688,
+        "shared_top_tokens": 6,
+        "top_a": [
+          {
+            "doc": 19,
+            "pos": 3,
+            "before": " ",
+            "token": "2",
+            "after": "3",
+            "activation": 262.2817
+          },
+          {
+            "doc": 15,
+            "pos": 19,
+            "before": " ",
+            "token": "1",
+            "after": "4",
+            "activation": 261.8961
+          },
+          {
+            "doc": 20,
+            "pos": 4,
+            "before": " ",
+            "token": "3",
+            "after": "0",
+            "activation": 259.6111
+          },
+          {
+            "doc": 9,
+            "pos": 24,
+            "before": " (+",
+            "token": "6",
+            "after": "1",
+            "activation": 258.6449
+          },
+          {
+            "doc": 7,
+            "pos": 58,
+            "before": " throughout",
+            "token": " the",
+            "after": " years",
+            "activation": 258.2153
+          },
+          {
+            "doc": 18,
+            "pos": 6,
+            "before": " ",
+            "token": "3",
+            "after": "0",
+            "activation": 257.9821
+          },
+          {
+            "doc": 19,
+            "pos": 9,
+            "before": "0",
+            "token": "1",
+            "after": "2",
+            "activation": 257.9159
+          },
+          {
+            "doc": 3,
+            "pos": 44,
+            "before": " in",
+            "token": " the",
+            "after": " world",
+            "activation": 257.1355
+          }
+        ],
+        "top_b": [
+          {
+            "doc": 15,
+            "pos": 19,
+            "before": " ",
+            "token": "1",
+            "after": "4",
+            "activation": 272.9999
+          },
+          {
+            "doc": 19,
+            "pos": 3,
+            "before": " ",
+            "token": "2",
+            "after": "3",
+            "activation": 272.794
+          },
+          {
+            "doc": 20,
+            "pos": 4,
+            "before": " ",
+            "token": "3",
+            "after": "0",
+            "activation": 269.5328
+          },
+          {
+            "doc": 18,
+            "pos": 6,
+            "before": " ",
+            "token": "3",
+            "after": "0",
+            "activation": 268.5432
+          },
+          {
+            "doc": 14,
+            "pos": 1,
+            "before": "In",
+            "token": " the",
+            "after": " golden",
+            "activation": 268.1057
+          },
+          {
+            "doc": 7,
+            "pos": 58,
+            "before": " throughout",
+            "token": " the",
+            "after": " years",
+            "activation": 267.9594
+          },
+          {
+            "doc": 3,
+            "pos": 44,
+            "before": " in",
+            "token": " the",
+            "after": " world",
+            "activation": 267.068
+          },
+          {
+            "doc": 16,
+            "pos": 7,
+            "before": " ",
+            "token": "2",
+            "after": "2",
+            "activation": 267.0473
+          }
+        ]
+      },
+      {
+        "side": "key",
+        "head": 7,
+        "neuron_a": 82,
+        "neuron_b": 107,
+        "r_final": 0.9993990063667297,
+        "best_r_init": 1.0003128051757812,
+        "init_partner": 107,
+        "r_init_of_this_pair": 1.0003128051757812,
+        "stay_a": 0.9979614019393921,
+        "stay_b": 0.9979747533798218,
+        "shared_top_tokens": 6,
+        "top_a": [
+          {
+            "doc": 15,
+            "pos": 19,
+            "before": " ",
+            "token": "1",
+            "after": "4",
+            "activation": 198.935
+          },
+          {
+            "doc": 19,
+            "pos": 3,
+            "before": " ",
+            "token": "2",
+            "after": "3",
+            "activation": 197.9586
+          },
+          {
+            "doc": 9,
+            "pos": 24,
+            "before": " (+",
+            "token": "6",
+            "after": "1",
+            "activation": 197.711
+          },
+          {
+            "doc": 7,
+            "pos": 58,
+            "before": " throughout",
+            "token": " the",
+            "after": " years",
+            "activation": 195.8168
+          },
+          {
+            "doc": 11,
+            "pos": 31,
+            "before": " he",
+            "token": " sa",
+            "after": "ith",
+            "activation": 195.0194
+          },
+          {
+            "doc": 18,
+            "pos": 6,
+            "before": " ",
+            "token": "3",
+            "after": "0",
+            "activation": 194.6831
+          },
+          {
+            "doc": 20,
+            "pos": 4,
+            "before": " ",
+            "token": "3",
+            "after": "0",
+            "activation": 194.6766
+          },
+          {
+            "doc": 12,
+            "pos": 6,
+            "before": "www",
+            "token": ".th",
+            "after": "ereg",
+            "activation": 194.4216
+          }
+        ],
+        "top_b": [
+          {
+            "doc": 15,
+            "pos": 19,
+            "before": " ",
+            "token": "1",
+            "after": "4",
+            "activation": 213.0977
+          },
+          {
+            "doc": 19,
+            "pos": 3,
+            "before": " ",
+            "token": "2",
+            "after": "3",
+            "activation": 212.9409
+          },
+          {
+            "doc": 18,
+            "pos": 6,
+            "before": " ",
+            "token": "3",
+            "after": "0",
+            "activation": 209.8391
+          },
+          {
+            "doc": 7,
+            "pos": 58,
+            "before": " throughout",
+            "token": " the",
+            "after": " years",
+            "activation": 209.3983
+          },
+          {
+            "doc": 9,
+            "pos": 24,
+            "before": " (+",
+            "token": "6",
+            "after": "1",
+            "activation": 209.3472
+          },
+          {
+            "doc": 20,
+            "pos": 4,
+            "before": " ",
+            "token": "3",
+            "after": "0",
+            "activation": 209.086
+          },
+          {
+            "doc": 16,
+            "pos": 7,
+            "before": " ",
+            "token": "2",
+            "after": "2",
+            "activation": 208.2277
+          },
+          {
+            "doc": 14,
+            "pos": 1,
+            "before": "In",
+            "token": " the",
+            "after": " golden",
+            "activation": 208.0689
+          }
+        ]
+      }
+    ]
+  }
+}

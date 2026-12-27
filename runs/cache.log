@@ -1,0 +1,80 @@
+
+Loading weights:   0%|          | 0/311 [00:00<?, ?it/s]
+Loading weights:   0%|          | 1/311 [00:03<17:56,  3.47s/it]
+Loading weights:   1%|          | 2/311 [00:03<07:44,  1.50s/it]
+Loading weights:  44%|████▎     | 136/311 [00:03<00:02, 71.31it/s]
+Loading weights:  62%|██████▏   | 194/311 [00:04<00:01, 75.96it/s]
+Loading weights:  75%|███████▍  | 233/311 [00:04<00:01, 74.00it/s]
+Loading weights:  84%|████████▎ | 260/311 [00:05<00:00, 68.46it/s]
+Loading weights:  90%|█████████ | 280/311 [00:05<00:00, 70.21it/s]
+Loading weights:  95%|█████████▌| 296/311 [00:05<00:00, 77.19it/s]
+Loading weights: 100%|██████████| 311/311 [00:05<00:00, 52.35it/s]
+device=mps  15625 sequences x 1024 tokens x 2048d -> ~/.cache/qkn/Qwen3-1.7B_L12  (65.6 GB to write, 621 GB free)
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+'The read operation timed out' thrown while requesting GET https://huggingface.co/datasets/HuggingFaceFW/fineweb/resolve/9bb295ddab0e05d785b879661af7260fed5140fc/sample/10BT/000_00000.parquet
+Retrying in 1s [Retry 1/5].
+256/15625 sequences  0.26M tokens  930 tok/s  ETA 282.0 min
+512/15625 sequences  0.52M tokens  614 tok/s  ETA 420.2 min
+768/15625 sequences  0.79M tokens  856 tok/s  ETA 296.4 min
+1024/15625 sequences  1.05M tokens  1065 tok/s  ETA 233.9 min
+1280/15625 sequences  1.31M tokens  1237 tok/s  ETA 197.9 min
+1536/15625 sequences  1.57M tokens  1386 tok/s  ETA 173.5 min
+1792/15625 sequences  1.84M tokens  1505 tok/s  ETA 156.8 min
+2048/15625 sequences  2.10M tokens  1622 tok/s  ETA 142.9 min
+2304/15625 sequences  2.36M tokens  1735 tok/s  ETA 131.0 min
+2560/15625 sequences  2.62M tokens  1784 tok/s  ETA 125.0 min
+2816/15625 sequences  2.88M tokens  1822 tok/s  ETA 120.0 min
+3072/15625 sequences  3.15M tokens  1909 tok/s  ETA 112.2 min
+3328/15625 sequences  3.41M tokens  1989 tok/s  ETA 105.5 min
+3584/15625 sequences  3.67M tokens  2042 tok/s  ETA 100.6 min
+3840/15625 sequences  3.93M tokens  2059 tok/s  ETA 97.7 min
+4096/15625 sequences  4.19M tokens  2087 tok/s  ETA 94.3 min
+4352/15625 sequences  4.46M tokens  2101 tok/s  ETA 91.6 min
+4608/15625 sequences  4.72M tokens  2121 tok/s  ETA 88.7 min
+4864/15625 sequences  4.98M tokens  2142 tok/s  ETA 85.7 min
+5120/15625 sequences  5.24M tokens  2149 tok/s  ETA 83.4 min
+5376/15625 sequences  5.51M tokens  2173 tok/s  ETA 80.5 min
+5632/15625 sequences  5.77M tokens  2177 tok/s  ETA 78.3 min
+5888/15625 sequences  6.03M tokens  2204 tok/s  ETA 75.4 min
+6144/15625 sequences  6.29M tokens  2246 tok/s  ETA 72.0 min
+6400/15625 sequences  6.55M tokens  2280 tok/s  ETA 69.1 min
+6656/15625 sequences  6.82M tokens  2283 tok/s  ETA 67.1 min
+6912/15625 sequences  7.08M tokens  2307 tok/s  ETA 64.5 min
+7168/15625 sequences  7.34M tokens  2330 tok/s  ETA 61.9 min
+7424/15625 sequences  7.60M tokens  2352 tok/s  ETA 59.5 min
+7680/15625 sequences  7.86M tokens  2373 tok/s  ETA 57.1 min
+7936/15625 sequences  8.13M tokens  2392 tok/s  ETA 54.8 min
+8192/15625 sequences  8.39M tokens  2411 tok/s  ETA 52.6 min
+8448/15625 sequences  8.65M tokens  2429 tok/s  ETA 50.4 min
+8704/15625 sequences  8.91M tokens  2447 tok/s  ETA 48.3 min
+8960/15625 sequences  9.18M tokens  2463 tok/s  ETA 46.2 min
+9216/15625 sequences  9.44M tokens  2479 tok/s  ETA 44.1 min
+9472/15625 sequences  9.70M tokens  2494 tok/s  ETA 42.1 min
+9728/15625 sequences  9.96M tokens  2508 tok/s  ETA 40.1 min
+9984/15625 sequences  10.22M tokens  2523 tok/s  ETA 38.2 min
+10240/15625 sequences  10.49M tokens  2534 tok/s  ETA 36.3 min
+10496/15625 sequences  10.75M tokens  2535 tok/s  ETA 34.5 min
+10752/15625 sequences  11.01M tokens  2555 tok/s  ETA 32.6 min
+11008/15625 sequences  11.27M tokens  2549 tok/s  ETA 30.9 min
+11264/15625 sequences  11.53M tokens  2561 tok/s  ETA 29.1 min
+11520/15625 sequences  11.80M tokens  2573 tok/s  ETA 27.2 min
+11776/15625 sequences  12.06M tokens  2583 tok/s  ETA 25.4 min
+12032/15625 sequences  12.32M tokens  2594 tok/s  ETA 23.6 min
+12288/15625 sequences  12.58M tokens  2604 tok/s  ETA 21.9 min
+12544/15625 sequences  12.85M tokens  2613 tok/s  ETA 20.1 min
+12800/15625 sequences  13.11M tokens  2623 tok/s  ETA 18.4 min
+13056/15625 sequences  13.37M tokens  2632 tok/s  ETA 16.7 min
+13312/15625 sequences  13.63M tokens  2641 tok/s  ETA 14.9 min
+13568/15625 sequences  13.89M tokens  2649 tok/s  ETA 13.3 min
+13824/15625 sequences  14.16M tokens  2657 tok/s  ETA 11.6 min
+14080/15625 sequences  14.42M tokens  2665 tok/s  ETA 9.9 min
+14336/15625 sequences  14.68M tokens  2673 tok/s  ETA 8.2 min
+14592/15625 sequences  14.94M tokens  2678 tok/s  ETA 6.6 min
+14848/15625 sequences  15.20M tokens  2678 tok/s  ETA 5.0 min
+15104/15625 sequences  15.47M tokens  2689 tok/s  ETA 3.3 min
+15360/15625 sequences  15.73M tokens  2682 tok/s  ETA 1.7 min
+15616/15625 sequences  15.99M tokens  2689 tok/s  ETA 0.1 min
+15625/15625 sequences  16.00M tokens  2689 tok/s  ETA 0.0 min
+done. 16000000 tokens in ~/.cache/qkn/Qwen3-1.7B_L12
+~/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/multiprocessing/resource_tracker.py:279: UserWarning: resource_tracker: There appear to be 1 leaked semaphore objects to clean up at shutdown
+  warnings.warn('resource_tracker: There appear to be %d '
