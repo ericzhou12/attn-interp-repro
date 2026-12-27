@@ -8,7 +8,9 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import sys
 import time
+from datetime import date
 from pathlib import Path
 
 import torch
@@ -58,6 +60,24 @@ def build(model, layer: int, neurons_per_head: int | None):
     qn = HeadNeurons(d, n_query_heads(attn), hd, n)
     kn = HeadNeurons(d, attn.k_proj.out_features // hd, hd, n)
     return attn, qn, kn
+
+
+def append_log(args, log: dict, out: Path) -> None:
+    """One entry in docs/LOG.md per finished run: command, model, data, numbers, date."""
+    path = Path(__file__).parent / "docs" / "LOG.md"
+    if not path.exists():
+        return
+    toy = "toy, " if Path(args.model).exists() else ""
+    last = log["evals"][-1]
+    keys = ["kl_next_token", "kl_attn_pattern", "attn_output_nmse", "q_neurons_active_per_token",
+            "k_neurons_active_per_token", "q_dead_fraction", "k_dead_fraction"]
+    nums = ", ".join(f"{k} {last[k]:.4g}" for k in keys if k in last)
+    data = args.data_files or f"{args.dataset} {args.dataset_name}"
+    with path.open("a") as f:
+        f.write(f"\n### {date.today().isoformat()}: {toy}{args.model} layer {args.layer}, cap {args.rate_cap:g}, "
+                f"seed {args.seed}\n\n- command: `python {' '.join(sys.argv)}`\n- data: {data}, "
+                f"{last['train_tokens'] / 1e6:.2f}M training tokens, {last['tokens']} held-out tokens\n"
+                f"- {toy}numbers: {nums}\n- results: `{out / 'results.json'}`\n")
 
 
 def main() -> None:
@@ -167,6 +187,7 @@ def main() -> None:
             torch.save({"qn": qn.state_dict(), "kn": kn.state_dict(), "args": vars(args)}, out / "ckpt_last.pt")
             (out / "results.json").write_text(json.dumps(log, indent=2))
     (out / "results.json").write_text(json.dumps(log, indent=2))
+    append_log(args, log, out)
     print(f"done. results in {out / 'results.json'}")
 
 

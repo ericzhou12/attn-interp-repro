@@ -5,3 +5,5 @@ __pycache__/
 runs/*/ckpt_*.pt
 *.egg-info/
 uv.lock
+CLAUDE.md
+HANDOFF.md

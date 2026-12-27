@@ -70,7 +70,7 @@ PYTORCH_ENABLE_MPS_FALLBACK=1 .venv/bin/python train.py --seed 1
 .venv/bin/python stability.py runs/Qwen3-1.7B_L12_cap0.07_seed0 runs/Qwen3-1.7B_L12_cap0.07_seed1
 ```
 
-Each run writes `results.json` (metrics at every evaluation) to its folder under `runs/`.
+Each run appends an entry to `docs/LOG.md` and writes `results.json` (metrics at every evaluation) to its folder under `runs/`.
 Use `--rate-cap 0.05` for the post's second row.
 
 ## Known differences from the post
