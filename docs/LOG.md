@@ -1562,3 +1562,115 @@ look for existing methods that improve this kind of sparse layer, or hill-climb 
 - Small batches also make the rate cap stricter in effect, because the firing rate is estimated on each batch
   (at batch 2 the busiest neuron ends at 6.3% against 7.6% at batch 8). That is a second reason the firing count
   has to be read beside the KL.
+
+### 2026-12-27: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/kl_r1/b4 --batch 4`
+- variant: baseline (256 neurons/head, full encoder W); neuron params 212.6% of native Q+K (13378560 stored, 13378560 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 10.00M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.0134, kl_attn_pattern 0.3653, attn_output_nmse 0.2001, q_neurons_active_per_token 11.04, k_neurons_active_per_token 10.86, q_dead_fraction 0.0002441, k_dead_fraction 0.002441
+- results: `runs/kl_r1/b4/results.json`
+
+### 2026-12-27: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/kl_r1/b2_lr3e-4 --batch 2 --lr 3e-4`
+- variant: baseline (256 neurons/head, full encoder W); neuron params 212.6% of native Q+K (13378560 stored, 13378560 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 10.00M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.01503, kl_attn_pattern 0.4074, attn_output_nmse 0.2209, q_neurons_active_per_token 9.651, k_neurons_active_per_token 9.883, q_dead_fraction 0.0002441, k_dead_fraction 0.002441
+- results: `runs/kl_r1/b2_lr3e-4/results.json`
+
+### 2026-12-27: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/kl_r1/b2_lr1.2e-3 --batch 2 --lr 1.2e-3`
+- variant: baseline (256 neurons/head, full encoder W); neuron params 212.6% of native Q+K (13378560 stored, 13378560 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 10.00M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.01289, kl_attn_pattern 0.3493, attn_output_nmse 0.1892, q_neurons_active_per_token 9.886, k_neurons_active_per_token 9.667, q_dead_fraction 0.0004883, k_dead_fraction 0.01465
+- results: `runs/kl_r1/b2_lr1.2e-3/results.json`
+
+### 2026-12-27: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/kl_r1/wout0.3 --w-out 0.3`
+- variant: baseline (256 neurons/head, full encoder W); neuron params 212.6% of native Q+K (13378560 stored, 13378560 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.01533, kl_attn_pattern 0.3773, attn_output_nmse 0.2202, q_neurons_active_per_token 11.95, k_neurons_active_per_token 11.4, q_dead_fraction 0.0002441, k_dead_fraction 0.0004883
+- results: `runs/kl_r1/wout0.3/results.json`
+
+### 2026-12-27: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/kl_r1/wout3 --w-out 3`
+- variant: baseline (256 neurons/head, full encoder W); neuron params 212.6% of native Q+K (13378560 stored, 13378560 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.01294, kl_attn_pattern 0.385, attn_output_nmse 0.1964, q_neurons_active_per_token 12.58, k_neurons_active_per_token 11.84, q_dead_fraction 0, k_dead_fraction 0.0009766
+- results: `runs/kl_r1/wout3/results.json`
+
+### 2026-12-27: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/kl_r1/b1 --batch 1`
+- variant: baseline (256 neurons/head, full encoder W); neuron params 212.6% of native Q+K (13378560 stored, 13378560 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 10.00M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.01363, kl_attn_pattern 0.3824, attn_output_nmse 0.2049, q_neurons_active_per_token 8.732, k_neurons_active_per_token 8.77, q_dead_fraction 0.0009766, k_dead_fraction 0.02051
+- results: `runs/kl_r1/b1/results.json`
+
+### 2026-12-27: reading of the first lowest-KL screens (batch, learning rate, loss weight) (18:50)
+
+Runs: the six `runs/kl_r1/` entries above, with two earlier runs for reference. Full design, 7% cap, seed 0, 10M
+token-steps. "Line" is what the firing-count line predicts at that run's firing count, 0.3791 x (firing / 11.9)^-0.49.
+
+| Run | Attention-pattern KL | Next-token KL | Neurons firing | vs baseline (attention / next-token) | vs line | Dead K |
+|---|---|---|---|---|---|---|
+| batch 8, lr 6e-4, w-out 1 (baseline, `cost_r1/n256`) | 0.3791 | 0.01406 | 11.9 | | | 0.1% |
+| batch 4 | 0.3653 | 0.01340 | 10.9 | -3.7% / -4.7% | -7.5% | 0.2% |
+| batch 2 (`sens_r1/batch2`) | 0.3660 | 0.01333 | 9.9 | -3.5% / -5.2% | -11.8% | 0.5% |
+| batch 2, lr 1.2e-3 | 0.3493 | 0.01289 | 9.8 | -7.9% / -8.3% | -16.3% | 1.5% |
+| batch 2, lr 3e-4 | 0.4074 | 0.01503 | 9.8 | +7.5% / +6.9% | -2.4% | 0.2% |
+| batch 1 | 0.3824 | 0.01363 | 8.8 | +0.9% / -3.1% | -13.2% | 2.1% |
+| w-out 0.3 | 0.3773 | 0.01533 | 11.7 | -0.5% / +9.0% | -1.4% | 0 |
+| w-out 3 | 0.3850 | 0.01294 | 12.2 | +1.6% / -7.9% | +2.8% | 0.1% |
+
+- **More updates per token help, and want a higher learning rate with them.** Batch 2 at twice the learning rate is
+  the best run here: 7.9% / 8.3% better than the baseline. Batch 2 at half the rate is worse than the baseline.
+  Batch 1 gives up most of the gain. Seed noise is about 1%.
+- **Smaller batches fire fewer neurons** (9.8 at batch 2, 8.8 at batch 1, against 11.9), because the firing rate
+  is estimated on each batch and a small batch makes the cap stricter in effect: the busiest neuron ends at 6.1%
+  at batch 2 and 8.2% at batch 8. Read against the firing-count line the batch-2 runs are 12% to 16% better, so
+  some of their advantage is hidden by firing less. A rate estimate that does not depend on the batch (a running
+  average) would test that directly. Not built.
+- **The loss weight trades the two KLs against each other.** Weighting the output term 3x moves next-token KL by
+  -7.9% and attention-pattern KL by +1.6%; weighting it 0.3x does the reverse (+9.0% / -0.5%). Next-token KL is
+  what "capability lost" means, so a larger output weight is the direction for the stated goal, at some price in
+  how well the attention patterns themselves are copied.
+- **Cost of the aggressive settings: dead key neurons.** 1.5% at batch 2 with lr 1.2e-3, 2.1% at batch 1, against
+  0.1% for the baseline.
+- What these cannot show: 10M token-steps and one seed each. At 100M the baseline has had 12,207 updates, so the
+  gain from extra updates is likely to be smaller there. The combination (batch 2, lr 1.2e-3, w-out 3) is in the
+  next set.
+
+### 2026-12-27: new training options, and who wrote them (18:50)
+
+No model run. Code added so that existing methods can be screened for the lowest-KL goal. All default to off, and
+a test compares fingerprints of a default run's weights and results with the code before the change (bit-identical).
+
+- `--pin {none,k,qk}`: each neuron's pre-activation is standardised during training (batch statistics without
+  position 0, running averages for evaluation), then folded into plain weights in every checkpoint. This is the
+  post's standardising of key pre-activations; `qk` applies it to queries too.
+- `--act {relu,jump}`, `--jump-eps`: a neuron that is on passes its whole pre-bias value, not the part above its
+  threshold, with the straight-through threshold gradient of JumpReLU sparse autoencoders (Rajamanoharan et al.
+  2024).
+- `--opt {adamw,muon}`, `--lr-mat`, `--muon-adjust-lr`, `--fix-norm` (`qkn/optim.py`): PyTorch 2.16's Muon update
+  applied to each head's matrix separately, for the readers and write directions; biases and gains stay on AdamW.
+  `--fix-norm` holds each head's matrix at its starting Frobenius norm. Together these are close to, not the same
+  as, the post's optimizer.
+- `qkn/metrics.py`, `analysis/export_explorer.py`, `analysis/compress_posthoc.py`, `analysis/reader_health.py`:
+  use the module's own activation, so they stay correct for jump checkpoints.
+- Who wrote what: the optimizer by an Opus 5.5 agent (started before Eric's rule of 17:50 that every task starts
+  on Opus 5.6; it had finished when I went to stop it, so I reviewed and kept it). Pinning and the jump
+  activation by an Opus 5.6 agent, which a safety classifier stopped when it began writing the tests; by Eric's
+  rule the tests, the analysis fixes and the merge then went to an Opus 5.5 agent, which finished. I read the
+  whole diff before applying it. `bash scripts/check.sh`: 209 passed.
+- Known limits, from the agents' notes: under `jump` without pinning, 18.8% of query and 8.7% of key neurons
+  start with a negative threshold and would fire with zero output, so the jump screen uses `--pin qk`. Pinning
+  removes each neuron's own output scale, so a pinned run does not start from the native function. On a toy
+  model the jump activation with the rate cap got worse at a high learning rate. None of the new paths has run
+  on MPS before the screens below.
+- Queued (18:46): `bash scripts/screen.sh kl_r2 10e6 "pin_k|--pin k" "pin_qk|--pin qk" "b2_lr1.2e-3_wout3|--batch 2 --lr 1.2e-3 --w-out 3" "muon_6e-3|--opt muon --lr-mat 6e-3" "wout10|--w-out 10" "pin_qk_jump|--pin qk --act jump" "muon_2e-2|--opt muon --lr-mat 2e-2" "muon_2e-3|--opt muon --lr-mat 2e-3" "fixnorm|--fix-norm"`
+  Nine 10M screens against the baseline 0.3791 / 0.01406 at 11.9 firing; about 100 minutes.
