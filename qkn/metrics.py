@@ -62,13 +62,24 @@ def activations(model, layer: int, mod, ids: torch.Tensor, batch: int = 2) -> to
     return torch.cat(acts)
 
 
-def two_seed_stability(a: torch.Tensor, b: torch.Tensor, r_min: float = 0.7) -> float:
-    """Fraction of seed-A neurons whose best Pearson match among the same head's seed-B
-    neurons exceeds r_min. a, b: (tokens, heads, neurons). Greedy (best match, with
-    replacement); the post does not say which matching it used."""
+def pearson_matrix(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+    """Pearson r of every neuron of a with every same-head neuron of b, shape (heads, neurons a, neurons b).
+    a, b: (tokens, heads, neurons). A neuron that never fires gets 0."""
     def z(x):
         x = x - x.mean(0, keepdim=True)
         return x / (x.norm(dim=0, keepdim=True) + 1e-8)
     az, bz = z(a), z(b)
-    corr = torch.einsum("thn,thm->hnm", az, bz)
-    return (corr.max(-1).values > r_min).float().mean().item()
+    return torch.einsum("thn,thm->hnm", az, bz)
+
+
+def best_match(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+    """For each seed-A neuron, its highest Pearson r with any neuron of the same head in seed B.
+    a, b: (tokens, heads, neurons). Returns (heads, neurons). A neuron that never fires gets 0."""
+    return pearson_matrix(a, b).max(-1).values
+
+
+def two_seed_stability(a: torch.Tensor, b: torch.Tensor, r_min: float = 0.7) -> float:
+    """Fraction of seed-A neurons whose best Pearson match among the same head's seed-B
+    neurons exceeds r_min. a, b: (tokens, heads, neurons). Greedy (best match, with
+    replacement); the post does not say which matching it used."""
+    return (best_match(a, b) > r_min).float().mean().item()
