@@ -1,0 +1,35 @@
+{
+ "toy": false,
+ "model": "Qwen/Qwen3-1.7B",
+ "layer": 12,
+ "counted_sequences": 3000,
+ "counted_tokens": 3072000,
+ "first_position_row": true,
+ "distinct_tokens_seen": 54051,
+ "vocab": 151936,
+ "heldout_tokens_seen_10_times": 0.9502360026041666,
+ "table_numbers": 311164928,
+ "kl_attn_pattern": {
+  "queries and keys from the token table": 1.3504521151383717,
+  "queries from the table, real keys": 1.423651451865832,
+  "real queries, keys from the table": 0.7676254212856293
+ },
+ "kl_per_head": [
+  1.2162102460861206,
+  1.7407563924789429,
+  1.7933183908462524,
+  2.2978708744049072,
+  0.9682958722114563,
+  0.7316648364067078,
+  1.3275622129440308,
+  0.48050370812416077,
+  1.2664076089859009,
+  0.7706497311592102,
+  2.2364466190338135,
+  1.3426570892333984,
+  1.5922975540161133,
+  1.3000582456588745,
+  1.3574919700622559,
+  1.1850417852401733
+ ]
+}

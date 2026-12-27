@@ -1,0 +1,470 @@
+{
+  "toy": false,
+  "model": "Qwen/Qwen3-1.7B",
+  "layer": 12,
+  "date": "2026-12-27",
+  "heldout_docs": 24,
+  "seq_len": 1024,
+  "min_attention": 0.3,
+  "min_query_position": 32,
+  "strong_links": 31563,
+  "strong_links_found": 31563,
+  "strong_links_found_per_doc": [
+    1394,
+    1324,
+    1405,
+    1448,
+    1172,
+    1383,
+    1097,
+    1150,
+    1233,
+    1304,
+    1301,
+    1331,
+    1622,
+    1306,
+    1193,
+    1349,
+    1302,
+    1290,
+    1159,
+    1633,
+    1259,
+    1225,
+    1330,
+    1353
+  ],
+  "strong_links_per_query_head": [
+    1100,
+    3373,
+    3086,
+    5024,
+    1126,
+    5093,
+    2264,
+    20,
+    570,
+    50,
+    2747,
+    1528,
+    2126,
+    1224,
+    1605,
+    627
+  ],
+  "self_links": 3023,
+  "note": "pairs_for_80pct holds this repo's readings; the post's definition was not available",
+  "checkpoints": {
+    "runs/cost_r1/n256/ckpt_last.pt": {
+      "rate_cap": 0.07,
+      "seed": 0,
+      "kl_attn_pattern_in_results": 0.3790677860379219,
+      "kl_attn_pattern": 0.3790677785873413,
+      "strong_links": 31563,
+      "pair_share_largest_error": 6.864136331330428e-06,
+      "centred_score": {
+        "median": 7.184791086022836,
+        "mean": 7.135145903631768,
+        "p10": 4.712318011605381,
+        "p90": 9.529751849852566,
+        "links": 31563
+      },
+      "links_with_centred_score_at_most_0": 11,
+      "cancellation": {
+        "median": 1.2694572307106746,
+        "mean": 1.4468423006670734,
+        "p10": 1.0686442059781185,
+        "p90": 1.9275705795313567,
+        "links": 31555
+      },
+      "pairs_for_80pct": {
+        "per_link": {
+          "median": 211.0,
+          "mean": 265.0530684662421,
+          "p10": 73.0,
+          "p90": 520.0,
+          "links": 31563
+        },
+        "per_link_net": {
+          "median": 105.0,
+          "mean": 157.49603828600405,
+          "p10": 27.0,
+          "p90": 351.0,
+          "links": 31552
+        },
+        "pooled": 205974
+      },
+      "positive_credit_on_key_neurons_silent_at_s": {
+        "median": 0.24167457352873795,
+        "mean": 0.2580418439275657,
+        "p10": 0.14799830751806653,
+        "p90": 0.40285475637318663,
+        "links": 31555
+      },
+      "active_query_neurons_at_t": {
+        "median": 15.0,
+        "mean": 16.271013528498557,
+        "p10": 7.0,
+        "p90": 27.0,
+        "links": 31563
+      },
+      "active_key_neurons_at_s": {
+        "median": 19.0,
+        "mean": 21.746697082026422,
+        "p10": 8.0,
+        "p90": 38.0,
+        "links": 31563
+      },
+      "query": {
+        "neurons": 4096,
+        "never_fire": 0,
+        "median_firing_rate": 0.048258463541666664,
+        "credit_weighted_firing_rate": 0.04994099496373598,
+        "credit_from_dense_neurons": 0.0,
+        "top10_credit_share": 0.029406657775388152,
+        "neurons_for_80pct": 1571,
+        "links": 31555
+      },
+      "key": {
+        "neurons": 2048,
+        "never_fire": 2,
+        "median_firing_rate": 0.0465087890625,
+        "credit_weighted_firing_rate": 0.04945621292551898,
+        "credit_from_dense_neurons": 0.0,
+        "top10_credit_share": 0.041950158648577054,
+        "neurons_for_80pct": 899,
+        "links": 31555
+      },
+      "seconds": 51.4
+    },
+    "runs/cost_r2b/n256_r64_frozenP/ckpt_last.pt": {
+      "rate_cap": 0.07,
+      "seed": 0,
+      "kl_attn_pattern_in_results": 0.46226805696884793,
+      "kl_attn_pattern": 0.46226799488067627,
+      "strong_links": 31563,
+      "pair_share_largest_error": 7.753584402081515e-06,
+      "centred_score": {
+        "median": 6.832220434149084,
+        "mean": 6.777206776027658,
+        "p10": 4.220419927534424,
+        "p90": 9.287091229367963,
+        "links": 31563
+      },
+      "links_with_centred_score_at_most_0": 83,
+      "cancellation": {
+        "median": 1.2769744999511525,
+        "mean": 1.4422566836735127,
+        "p10": 1.0433717368156203,
+        "p90": 1.9586282082504456,
+        "links": 31484
+      },
+      "pairs_for_80pct": {
+        "per_link": {
+          "median": 207.0,
+          "mean": 295.1564806894148,
+          "p10": 62.0,
+          "p90": 618.0,
+          "links": 31563
+        },
+        "per_link_net": {
+          "median": 101.0,
+          "mean": 187.94040660736977,
+          "p10": 24.0,
+          "p90": 441.0,
+          "links": 31480
+        },
+        "pooled": 227023
+      },
+      "positive_credit_on_key_neurons_silent_at_s": {
+        "median": 0.24278901722245494,
+        "mean": 0.2679045113131262,
+        "p10": 0.14349052621047695,
+        "p90": 0.4446379190151303,
+        "links": 31484
+      },
+      "active_query_neurons_at_t": {
+        "median": 15.0,
+        "mean": 16.166017172005198,
+        "p10": 6.0,
+        "p90": 28.0,
+        "links": 31563
+      },
+      "active_key_neurons_at_s": {
+        "median": 19.0,
+        "mean": 20.59354307258499,
+        "p10": 9.0,
+        "p90": 35.0,
+        "links": 31563
+      },
+      "query": {
+        "neurons": 4096,
+        "never_fire": 0,
+        "median_firing_rate": 0.049235026041666664,
+        "credit_weighted_firing_rate": 0.05028744016131729,
+        "credit_from_dense_neurons": 0.0,
+        "top10_credit_share": 0.02726358311998734,
+        "neurons_for_80pct": 1606,
+        "links": 31484
+      },
+      "key": {
+        "neurons": 2048,
+        "never_fire": 0,
+        "median_firing_rate": 0.048990885416666664,
+        "credit_weighted_firing_rate": 0.05107059175969575,
+        "credit_from_dense_neurons": 0.0,
+        "top10_credit_share": 0.03632093822985987,
+        "neurons_for_80pct": 951,
+        "links": 31484
+      },
+      "seconds": 57.6
+    },
+    "runs/cost_r3b/n512_r64_frozenP/ckpt_last.pt": {
+      "rate_cap": 0.07,
+      "seed": 0,
+      "kl_attn_pattern_in_results": 0.33601604650417966,
+      "kl_attn_pattern": 0.3360160291194916,
+      "strong_links": 31563,
+      "pair_share_largest_error": 7.1455024990285665e-06,
+      "centred_score": {
+        "median": 7.4264813576022055,
+        "mean": 7.388359620435452,
+        "p10": 4.953631667276981,
+        "p90": 9.763041839201124,
+        "links": 31563
+      },
+      "links_with_centred_score_at_most_0": 16,
+      "cancellation": {
+        "median": 1.4258515192927979,
+        "mean": 1.5694822815023162,
+        "p10": 1.079176672314495,
+        "p90": 2.1799045340119267,
+        "links": 31548
+      },
+      "pairs_for_80pct": {
+        "per_link": {
+          "median": 909.0,
+          "mean": 1192.6503184107974,
+          "p10": 313.0,
+          "p90": 2340.7999999999993,
+          "links": 31563
+        },
+        "per_link_net": {
+          "median": 331.0,
+          "mean": 604.1139569531176,
+          "p10": 90.0,
+          "p90": 1415.0,
+          "links": 31547
+        },
+        "pooled": 884839
+      },
+      "positive_credit_on_key_neurons_silent_at_s": {
+        "median": 0.29582045409125957,
+        "mean": 0.32222002464133614,
+        "p10": 0.205727631794516,
+        "p90": 0.4998243138186459,
+        "links": 31548
+      },
+      "active_query_neurons_at_t": {
+        "median": 29.0,
+        "mean": 31.590723315274214,
+        "p10": 12.0,
+        "p90": 54.0,
+        "links": 31563
+      },
+      "active_key_neurons_at_s": {
+        "median": 35.0,
+        "mean": 38.45138294838894,
+        "p10": 17.0,
+        "p90": 65.0,
+        "links": 31563
+      },
+      "query": {
+        "neurons": 8192,
+        "never_fire": 0,
+        "median_firing_rate": 0.046671549479166664,
+        "credit_weighted_firing_rate": 0.04820151459061621,
+        "credit_from_dense_neurons": 0.0,
+        "top10_credit_share": 0.016337686122320925,
+        "neurons_for_80pct": 3167,
+        "links": 31548
+      },
+      "key": {
+        "neurons": 4096,
+        "never_fire": 5,
+        "median_firing_rate": 0.045328776041666664,
+        "credit_weighted_firing_rate": 0.048232063210290596,
+        "credit_from_dense_neurons": 0.0,
+        "top10_credit_share": 0.021850106490402775,
+        "neurons_for_80pct": 1879,
+        "links": 31548
+      },
+      "seconds": 198.9
+    },
+    "runs/cost_r3b/n512_r64_frozenP_cap3.5/ckpt_last.pt": {
+      "rate_cap": 0.035,
+      "seed": 0,
+      "kl_attn_pattern_in_results": 0.505655899643898,
+      "kl_attn_pattern": 0.505655825138092,
+      "strong_links": 31563,
+      "pair_share_largest_error": 5.856672476767244e-06,
+      "centred_score": {
+        "median": 6.82257166384981,
+        "mean": 6.752333896990517,
+        "p10": 4.1616878710624965,
+        "p90": 9.285184909932864,
+        "links": 31563
+      },
+      "links_with_centred_score_at_most_0": 243,
+      "cancellation": {
+        "median": 1.1752928093868453,
+        "mean": 1.3182987903072034,
+        "p10": 1.030760890625133,
+        "p90": 1.6978411712673416,
+        "links": 31326
+      },
+      "pairs_for_80pct": {
+        "per_link": {
+          "median": 274.0,
+          "mean": 418.9192092006463,
+          "p10": 62.0,
+          "p90": 933.0,
+          "links": 31563
+        },
+        "per_link_net": {
+          "median": 147.0,
+          "mean": 276.60552362707534,
+          "p10": 28.0,
+          "p90": 667.0,
+          "links": 31320
+        },
+        "pooled": 665303
+      },
+      "positive_credit_on_key_neurons_silent_at_s": {
+        "median": 0.26951896133261116,
+        "mean": 0.282417261661011,
+        "p10": 0.1629653465759095,
+        "p90": 0.425556921899074,
+        "links": 31326
+      },
+      "active_query_neurons_at_t": {
+        "median": 14.0,
+        "mean": 16.611792288438995,
+        "p10": 4.0,
+        "p90": 32.0,
+        "links": 31563
+      },
+      "active_key_neurons_at_s": {
+        "median": 17.0,
+        "mean": 19.538541963691664,
+        "p10": 7.0,
+        "p90": 36.0,
+        "links": 31563
+      },
+      "query": {
+        "neurons": 8192,
+        "never_fire": 2,
+        "median_firing_rate": 0.0234375,
+        "credit_weighted_firing_rate": 0.02430390802044104,
+        "credit_from_dense_neurons": 0.0,
+        "top10_credit_share": 0.01588908332575871,
+        "neurons_for_80pct": 3035,
+        "links": 31326
+      },
+      "key": {
+        "neurons": 4096,
+        "never_fire": 38,
+        "median_firing_rate": 0.022176106770833332,
+        "credit_weighted_firing_rate": 0.024014610148482496,
+        "credit_from_dense_neurons": 0.0,
+        "top10_credit_share": 0.02380881112520789,
+        "neurons_for_80pct": 1814,
+        "links": 31326
+      },
+      "seconds": 147.7
+    },
+    "runs/cost_r3b/n512_r32_frozenP/ckpt_last.pt": {
+      "rate_cap": 0.07,
+      "seed": 0,
+      "kl_attn_pattern_in_results": 0.38970621923605603,
+      "kl_attn_pattern": 0.38970622420310974,
+      "strong_links": 31563,
+      "pair_share_largest_error": 6.828088618959782e-06,
+      "centred_score": {
+        "median": 7.173196917844457,
+        "mean": 7.133322196568837,
+        "p10": 4.607621892242557,
+        "p90": 9.606619528827924,
+        "links": 31563
+      },
+      "links_with_centred_score_at_most_0": 62,
+      "cancellation": {
+        "median": 1.3156571384521727,
+        "mean": 1.4625605354757034,
+        "p10": 1.0719930072417645,
+        "p90": 1.9859395570733436,
+        "links": 31504
+      },
+      "pairs_for_80pct": {
+        "per_link": {
+          "median": 844.0,
+          "mean": 1101.2313468301493,
+          "p10": 244.20000000000027,
+          "p90": 2259.0,
+          "links": 31563
+        },
+        "per_link_net": {
+          "median": 367.0,
+          "mean": 588.5199834925876,
+          "p10": 88.0,
+          "p90": 1334.0,
+          "links": 31501
+        },
+        "pooled": 817582
+      },
+      "positive_credit_on_key_neurons_silent_at_s": {
+        "median": 0.3090103085215618,
+        "mean": 0.3232089261828328,
+        "p10": 0.21481011064101013,
+        "p90": 0.45754580082503593,
+        "links": 31504
+      },
+      "active_query_neurons_at_t": {
+        "median": 27.0,
+        "mean": 30.65773215473814,
+        "p10": 9.0,
+        "p90": 56.0,
+        "links": 31563
+      },
+      "active_key_neurons_at_s": {
+        "median": 30.0,
+        "mean": 33.277603523112504,
+        "p10": 13.0,
+        "p90": 58.0,
+        "links": 31563
+      },
+      "query": {
+        "neurons": 8192,
+        "never_fire": 0,
+        "median_firing_rate": 0.045735677083333336,
+        "credit_weighted_firing_rate": 0.047569391686047534,
+        "credit_from_dense_neurons": 0.0,
+        "top10_credit_share": 0.017320156652267642,
+        "neurons_for_80pct": 3082,
+        "links": 31504
+      },
+      "key": {
+        "neurons": 4096,
+        "never_fire": 7,
+        "median_firing_rate": 0.04296875,
+        "credit_weighted_firing_rate": 0.04707540439488686,
+        "credit_from_dense_neurons": 0.0,
+        "top10_credit_share": 0.024103371613334194,
+        "neurons_for_80pct": 1772,
+        "links": 31504
+      },
+      "seconds": 149.4
+    }
+  }
+}

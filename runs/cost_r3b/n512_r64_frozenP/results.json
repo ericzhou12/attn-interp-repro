@@ -1,0 +1,133 @@
+{
+  "args": {
+    "model": "Qwen/Qwen3-1.7B",
+    "layer": 12,
+    "neurons_per_head": 512,
+    "enc_rank": 64,
+    "freeze_proj": true,
+    "rate_cap": 0.07,
+    "tokens": 10000000.0,
+    "seq_len": 1024,
+    "batch": 8,
+    "lr": 0.0006,
+    "w_out": 1.0,
+    "w_rate": 100.0,
+    "calib_tokens": 200000,
+    "dataset": "HuggingFaceFW/fineweb",
+    "dataset_name": "sample-10BT",
+    "data_files": null,
+    "split": "train",
+    "text_field": "text",
+    "heldout_docs": 24,
+    "eval_every": 5000000.0,
+    "seed": 0,
+    "device": "auto",
+    "dtype": "float32",
+    "out": "runs/cost_r3b/n512_r64_frozenP",
+    "cache": "~/.cache/qkn/Qwen3-1.7B_L12",
+    "variant": "n512_r64_frozenP"
+  },
+  "variant": "n512_r64_frozenP (512 neurons/head (2 split-sign bases), factored encoder U P, rank 64, P frozen)",
+  "param_budget": 0.87744140625,
+  "total_params": 5520384,
+  "trainable_params": 2374656,
+  "native_qk_params": 6291456,
+  "param_counts": {
+    "q.P": 2097152,
+    "q.U": 524288,
+    "q.b": 8192,
+    "q.D": 1048576,
+    "q.g": 2048,
+    "k.P": 1048576,
+    "k.U": 262144,
+    "k.b": 4096,
+    "k.D": 524288,
+    "k.g": 1024,
+    "trainable": 2374656,
+    "total": 5520384
+  },
+  "init": {
+    "n_bases": 2,
+    "basis_similarity": {
+      "1": [
+        0.7811600842675585,
+        0.6575447063325037,
+        0.6575055931158197,
+        0.7883509112201512,
+        0.6607671161627299,
+        0.6655304427728109,
+        0.6263685457928516,
+        0.7163391514458373
+      ]
+    },
+    "rotated_fallback": {}
+  },
+  "evals": [
+    {
+      "tokens": 24576,
+      "kl_attn_pattern": 4.515531619389852,
+      "attn_output_nmse": 1.9634996553262074,
+      "q_firing_rate_mean": 0.06879382580518723,
+      "k_firing_rate_mean": 0.07071368396282196,
+      "q_neurons_active_per_token": 35.222442626953125,
+      "k_neurons_active_per_token": 36.20540237426758,
+      "q_firing_rate_max": 0.1132405623793602,
+      "k_firing_rate_max": 0.1181233748793602,
+      "q_dead_fraction": 0.0,
+      "k_dead_fraction": 0.0,
+      "kl_next_token": 0.11395724738637607,
+      "train_tokens": 0
+    },
+    {
+      "tokens": 24576,
+      "kl_attn_pattern": 0.4063054795066516,
+      "attn_output_nmse": 0.22644432882467905,
+      "q_firing_rate_mean": 0.043738532811403275,
+      "k_firing_rate_mean": 0.038580119609832764,
+      "q_neurons_active_per_token": 22.394128799438477,
+      "k_neurons_active_per_token": 19.753021240234375,
+      "q_firing_rate_max": 0.0780843123793602,
+      "k_firing_rate_max": 0.0799967423081398,
+      "q_dead_fraction": 0.0,
+      "k_dead_fraction": 0.00146484375,
+      "kl_next_token": 0.014660553385814032,
+      "train_tokens": 5005312
+    },
+    {
+      "tokens": 24576,
+      "kl_attn_pattern": 0.33601604650417966,
+      "attn_output_nmse": 0.19310908516248068,
+      "q_firing_rate_mean": 0.04569578915834427,
+      "k_firing_rate_mean": 0.043830566108226776,
+      "q_neurons_active_per_token": 23.396242141723633,
+      "k_neurons_active_per_token": 22.44124984741211,
+      "q_firing_rate_max": 0.0761311873793602,
+      "k_firing_rate_max": 0.0781656876206398,
+      "q_dead_fraction": 0.0,
+      "k_dead_fraction": 0.001220703125,
+      "kl_next_token": 0.012421494272227088,
+      "train_tokens": 9994240
+    }
+  ],
+  "cache": {
+    "dir": "~/.cache/qkn/Qwen3-1.7B_L12",
+    "unique_tokens": 16000000,
+    "epochs": 0.62464,
+    "model_dtype": "float32",
+    "stored_dtype": "float16"
+  },
+  "init_zero_bias": {
+    "tokens": 4096,
+    "kl_attn_pattern": 0.7038849592208862,
+    "attn_output_nmse": 0.35644127428531647,
+    "q_firing_rate_mean": 0.5,
+    "k_firing_rate_mean": 0.5,
+    "q_neurons_active_per_token": 256.0,
+    "k_neurons_active_per_token": 256.0,
+    "q_firing_rate_max": 0.9990234375,
+    "k_firing_rate_max": 1.0,
+    "q_dead_fraction": 0.0,
+    "k_dead_fraction": 0.007080078125,
+    "kl_next_token": 0.015168058685958385
+  }
+}
