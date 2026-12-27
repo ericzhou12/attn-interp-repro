@@ -1,0 +1,32 @@
+{
+  "run": "runs/Qwen3-1.7B_L12_cap0.07_seed0",
+  "ckpt": "ckpt_last.pt",
+  "sequences_per_group": 24,
+  "unseen": {
+    "kl_attn_pattern": 0.2530764291683833,
+    "kl_next_token": 0.008792751119472086,
+    "attn_output_nmse": 0.13893436516324678
+  },
+  "seen": [
+    {
+      "kl_attn_pattern": 0.2365147906045119,
+      "kl_next_token": 0.00687408489951243,
+      "attn_output_nmse": 0.13416645055015883
+    },
+    {
+      "kl_attn_pattern": 0.24872695530454317,
+      "kl_next_token": 0.008906738949008286,
+      "attn_output_nmse": 0.13654166584213576
+    },
+    {
+      "kl_attn_pattern": 0.24851179495453835,
+      "kl_next_token": 0.008089972039063772,
+      "attn_output_nmse": 0.13416148660083613
+    },
+    {
+      "kl_attn_pattern": 0.25071941316127777,
+      "kl_next_token": 0.007948092573011914,
+      "attn_output_nmse": 0.13692139958341917
+    }
+  ]
+}
