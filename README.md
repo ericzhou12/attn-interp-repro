@@ -6,9 +6,8 @@ A small-scale reproduction of the Qwen experiment in Goodfire's
 
 The post replaces an attention layer's query and key projections with sparse ReLU
 neurons, so that every attention score becomes a sum over (query neuron, key neuron)
-pairs. Their headline model is Inkling-2 Mini (26B parameters, all 24 layers). Their
-method comparison is on **layer 12 of Qwen3-1.7B**, and that is what this repo
-reimplements, since it fits on one machine.
+pairs. This repo reimplements the post's method comparison on **layer 12 of
+Qwen3-1.7B**, which fits on one machine.
 
 ## What is implemented
 
@@ -21,6 +20,7 @@ reimplements, since it fits on one machine.
 | Local loss: match the layer's attention pattern and attention block output, no logits | `train.py` | post (terms), mine (equal weights) |
 | Rate cap `ReLU(rate_j - 0.07)^2` with a straight-through rate | `rate_cap_penalty` | post (form), mine (weight 100, sigmoid surrogate) |
 | 100M training tokens, 24 held-out documents of 1,024 tokens | `train.py` defaults | post |
+| Cheaper variants (optional): `--neurons-per-head N` (N < 256 keeps the N/2 highest-variance ICA axes), `--enc-rank R` (encoder factored as `U (P x)`, P initialised from the native projection, or its top-R principal subspace for R < 128), `--freeze-proj` (P not trained). Budget counts every stored parameter: 212.6% baseline, 125.1% at R=128, 106.3% at N=128. N = 256 m (m >= 2) stacks m complete split-sign ICA bases, each weighted 1/m, so init stays exact (150.2% at N=512, R=128) | `qkn/neurons.py`, `train.py` | mine |
 | Metrics: next-token KL, attention-pattern KL, firing rates, two-seed stability (r > 0.7) | `qkn/metrics.py`, `stability.py` | post (definitions where given) |
 
 Qwen3.5 (gated attention, hybrid layers) is also supported through `--model` and
@@ -34,24 +34,57 @@ From the post's comparison table, Qwen3-1.7B layer 12, 100M tokens:
 |---|---|---|---|
 | Post, 7% cap | 0.0062 | 0.200 | 21.1% / 17.1% |
 | Post, 5% cap | 0.0074 | 0.237 | 18.6% / 17.0% |
-| This repo | not yet run | not yet run | not yet run |
+| This repo, 7% cap, seed 0 | 0.0088 | 0.253 | 19.1% / 26.4% |
+| This repo, 7% cap, seed 1 | 0.0089 | 0.253 | (the other half of the pair above) |
+| This repo, 5% cap, seed 0 | 0.0105 | 0.297 | not run (needs a second 5% seed) |
+| This repo, before any training | | | 47.2% / 40.6% |
+
+This repo's rows are AdamW, 16M cached tokens read 6.25 times. The 7% rows are 42% and 27% above the post's row, and the
+5% row is 42% and 25% above its row. So the level does not reproduce, but the step from one row to the other does:
+tightening the cap from 7% to 5% raises next-token KL by 19% in both, and attention-pattern KL by 17% here against 18.5%
+in the post. The two seeds agree to within 1%, so the gap is not run-to-run noise. The two seeds share more neurons before training than after
+it, because both start from an ICA of the same inputs, and 76% / 78% of the pairs that match after training were
+already paired at the start (`analysis/stability_origin.py`). So the stability number here is not evidence that
+training finds the same neurons twice. The
+cause of the gap is not known yet (`docs/REPORT.md` lists what was checked). For scale, deleting this layer's attention block
+altogether gives a next-token KL of 0.0625 on the same text.
+
+![Both of the post's rows for this layer beside this repo's runs](docs/figures/cap_rows.svg)
 
 ## Status
 
-Verified (16 tests on tiny randomly initialised Qwen3 and Qwen3.5 models, `pytest -q`):
+Checked on the real Qwen3-1.7B weights (Apple MPS, float32), all logged in `docs/LOG.md`:
+
+- With zero biases the ICA init reproduces the native layer: both KLs are about 1e-9.
+- Two full runs (7% cap, 100M token-steps, seeds 0 and 1) give the rows above. No neuron is dead and
+  the busiest fires on 7.2% of tokens, so the cap holds.
+- One full run at the 5% cap (seed 0). The busiest neuron fires on 5.1% of tokens; 5 of 2,048 key neurons are dead.
+- Two-seed stability with a before-training control (`stability.py`, `--ckpt ckpt_init.pt`).
+- Reference controls on the same held-out text (`analysis/controls.py`), so the KLs have a scale.
+- A cheaper design that holds over a full run: a rank-64 reader with its shared projection frozen
+  (`--enc-rank 64 --freeze-proj`) is 69% of native Q+K, against 213% for the post's design, and reaches
+  attention-pattern KL 0.330 and next-token KL 0.0119 after 100M token-steps (one seed). That is 30% and 35%
+  worse than the full design. The same reader with the projection trained does not train properly
+  (0.492 / 0.0187, with dead key neurons). See `docs/REPORT.md`, "Cutting the cost".
+
+Checked only on tiny randomly initialised Qwen3 and Qwen3.5 models (115 tests, `bash scripts/check.sh`;
+toy, they say nothing about real models):
 
 - The hand-written attention forward pass matches the library's output.
-- With zero biases the ICA init reproduces the native queries and keys, so both KLs are ~0.
-- At init, `q . k` equals the sum over aligned neuron pairs.
+- At init, `q . k` equals the sum over aligned neuron pairs, and pair credits add up to the score.
 - Bias init gives a 7% firing rate on calibration data.
 - Parameter budget for Qwen3-1.7B is 212.6% of native Q+K, the figure the post reports.
-- `train.py` runs end to end on a tiny local model and the loss falls.
+- The cache, the cheaper variants, the export for the explainer and the controls.
 
 Not yet verified:
 
-- Nothing has been run on the real Qwen3-1.7B weights, on Apple MPS, or on the default
-  streamed dataset. The results row above is empty until that run is done.
+- Why this repo's numbers are worse than the post's.
+- How small a frozen-projection design can go, and whether more neurons or more rank close its distance to the
+  full design. Only short screens so far.
+- Whether a trained shared projection can be made to work. Two attempts failed (default and a third of the
+  learning rate); neither had anything holding the projection's norm in place.
 - Whether the post's "layer 12" is 0- or 1-indexed. Default here is index 12; try `--layer 11` for the other reading.
+- `train.py` without `--cache` (streaming the dataset live) has not been rerun since the cache was added.
 
 ## Run
 
@@ -68,19 +101,81 @@ PYTORCH_ENABLE_MPS_FALLBACK=1 .venv/bin/python train.py --tokens 3e5 --eval-ever
 PYTORCH_ENABLE_MPS_FALLBACK=1 .venv/bin/python train.py --seed 0
 PYTORCH_ENABLE_MPS_FALLBACK=1 .venv/bin/python train.py --seed 1
 .venv/bin/python stability.py runs/Qwen3-1.7B_L12_cap0.07_seed0 runs/Qwen3-1.7B_L12_cap0.07_seed1
+
+# faster: save the layer's inputs once (about 4 KB per token, resumable), then train from them, repeating as needed
+PYTORCH_ENABLE_MPS_FALLBACK=1 caffeinate -i .venv/bin/python cache_acts.py --tokens 20e6
+PYTORCH_ENABLE_MPS_FALLBACK=1 caffeinate -i .venv/bin/python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0
 ```
 
 Each run appends an entry to `docs/LOG.md` and writes `results.json` (metrics at every evaluation) to its folder under `runs/`.
 Use `--rate-cap 0.05` for the post's second row.
+Cheaper variants take `--neurons-per-head 192`, `--enc-rank 128` and `--freeze-proj` (combinable); the default run folder gets a suffix such as `_n192_r128_frozenP`, and `results.json` records `param_budget`, `total_params` and `trainable_params`. Multiples of 256 such as `--neurons-per-head 512 --enc-rank 128` spend the factored savings on more neurons (several ICA bases per head).
+
+## Explainer and figures
+
+`docs/explainer/index.html` is a self-contained page (open it in a browser). Pick a word in a
+passage and it shows that word's attention score as a list of query-neuron x key-neuron pairs,
+with the text each neuron fires on, followed by charts of fidelity, sparsity and parameter cost.
+
+```bash
+# 1. pair credits, neuron examples and firing rates from a trained run (needs the model)
+PYTORCH_ENABLE_MPS_FALLBACK=1 .venv/bin/python analysis/export_explorer.py RUN_DIR --cache ~/.cache/qkn/Qwen3-1.7B_L12
+# 2. merge that with the runs listed in analysis/runs.json into docs/explainer/data.js (no model)
+python3 analysis/build_explainer.py
+# 3. static SVG charts for docs/REPORT.md
+python3 analysis/figures.py
+```
+
+`analysis/runs.json` lists which runs each chart shows. `docs/explainer/SCHEMA.md` describes the
+data, including how a pair's credit is defined.
+`analysis/tour.json` holds the hand-picked examples the page opens with; they are tied to one
+checkpoint and are dropped automatically when the page is rebuilt from another.
+
+Other analysis scripts: `analysis/controls.py` (what cruder changes to the layer cost, for scale),
+`analysis/seen_vs_unseen.py` (does a run score better on text it was trained on),
+`analysis/compress_posthoc.py` (how much of a finished layer can be cut with no retraining),
+`analysis/stability_origin.py` (were two seeds' matching neurons already paired before training),
+`analysis/trainlog.py` (reads the training-loss lines back out of a run's log) and
+`analysis/reader_health.py` (what state a run's neurons are in, and how hard one optimizer step hits it).
+
+`bash scripts/train_guarded.sh OUT_DIR [train.py flags]` trains one run and stops it if held-out
+attention-pattern KL rises at two evals in a row and is more than 5% above the run's best eval. It keeps
+a checkpoint from every eval.
+
+`python3 analysis/summary.py` prints one line per run under `runs/` (design, size, tokens, both KLs),
+and needs no model.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `train.py`, `cache_acts.py`, `stability.py` | Training, the activation cache, the two-seed stability number |
+| `qkn/` | The library: neurons and their init, the hand-written attention pass, cache reader, metrics, pair credits |
+| `analysis/` | Scripts that turn finished runs into figures and the explainer's data |
+| `docs/LOG.md` | Every run: command, model, data, numbers, date |
+| `docs/REPORT.md` | Results summary |
+| `docs/explainer/`, `docs/figures/` | The interactive page and the static charts |
+| `runs/` | One folder per run with `results.json` (checkpoints are not kept in git) |
+| `tests/`, `scripts/check.sh` | Tests on tiny random models; run the script before a commit |
 
 ## Known differences from the post
 
-- **Optimizer.** The post uses NorMuonH with per-head sphere retraction; this uses AdamW
-  with warmup, plateau and a cosine cooldown.
+- **Optimizer.** For the weight matrices the post uses NorMuonH per head (orthogonalised updates, each
+  head's matrix held at its starting norm), with AdamW for biases and gains. This uses AdamW for
+  everything. Both warm up for 2%, hold, and cool down over the last quarter; the post adds an
+  inverse-square-root decay, this holds flat and cools with a cosine.
 - **Training data.** The post does not name its dataset for this experiment. Default here
   is `HuggingFaceFW/fineweb` (`sample-10BT`), streamed.
 - **Loss weights, learning rate, batch size, straight-through surrogate.** Not stated in
-  the post; the values here are first guesses and have not been tuned.
-- **No key-neuron revival** (the post's "K-pinning"). Dead-neuron fractions are reported instead.
-- **Baselines** (QK transcoders, TopK variants, SAEs, MOLT) and the pair-credit metrics
-  are not implemented.
+  the post or its appendix. The learning rate (6e-4) was picked from three short runs (see `docs/LOG.md`); the
+  other values are first guesses and have not been tuned.
+- **No K-pinning.** In the post's training each key neuron's pre-activation is standardised with running
+  statistics before its bias is applied, which the post says prevents dead key neurons. Not implemented
+  here; dead-neuron fractions are reported instead.
+- **Baselines** (QK transcoders, TopK variants, SAEs, MOLT) are not implemented. The post's pair
+  metrics (pairs for 80% of credit, cancellation) are not computed: the appendix defines them on centred
+  scores, and `qkn/credits.py` splits the raw score.
+
+The appendix was checked against this code on 2026-12-27 (`docs/REPORT.md`, "The gap to the post"). The
+design, the initialisation, the objective, the token budget and the evaluation match. The differences are
+the ones listed above, so this is the same method trained with a different recipe.
