@@ -55,6 +55,8 @@ Not yet verified:
 
 ## Run
 
+On a Mac, `bash run_mac.sh` does all of the below (tests, timing run, full run) and logs to `runs/`.
+
 ```bash
 uv venv && uv pip install -r requirements.txt
 .venv/bin/python -m pytest -q
