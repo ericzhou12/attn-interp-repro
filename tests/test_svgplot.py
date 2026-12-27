@@ -40,7 +40,9 @@ def test_scatter_panel_draws_points_labels_and_rings(tmp_path):
     svg = Svg(600, 320, "toy")
     pts = [{"x": 40, "y": 0.5, "label": "small", "color": SERIES[0]}, {"x": 210, "y": 0.25, "label": "large", "color": SERIES[0]},
            {"x": 41, "y": 0.5, "label": "", "color": "#666666", "hollow": True}]
-    scatter_panel(svg, 60, 60, 400, 200, pts, "size", "KL", ylog=True, vrefs=[{"value": 100, "label": "native size"}],
-                  xfmt=lambda v: f"{v:.0f}%")
+    scatter_panel(svg, 60, 60, 400, 200, pts, "size", "KL", ylog=True, xlog=True,
+                  vrefs=[{"value": 100, "label": "native size"}], xfmt=lambda v: f"{v:.0f}%",
+                  paths=[{"color": SERIES[0], "points": [(40, 0.5), (210, 0.25)]}])
     text = drawn(svg, tmp_path)
     assert "small" in text and "large" in text and "native size" in text
+    assert text.count("<path") == 1                     # the line that joins the two points

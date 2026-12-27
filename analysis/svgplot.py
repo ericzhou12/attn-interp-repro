@@ -197,7 +197,8 @@ def line_panel(svg: Svg, x: float, y: float, w: float, h: float, series: list[di
 
 def scatter_panel(svg: Svg, x: float, y: float, w: float, h: float, points: list[dict], xlabel: str,
                   ylabel: str, title: str | None = None, ylog: bool = False, xlog: bool = False,
-                  refs: list[dict] | None = None, vrefs: list[dict] | None = None, xfmt=fmt, yfmt=fmt) -> None:
+                  refs: list[dict] | None = None, vrefs: list[dict] | None = None, xfmt=fmt, yfmt=fmt,
+                  paths: list[dict] | None = None) -> None:
     """points: [{"x", "y", "label", "color", "hollow"}]. A point with a label is named; a label moves to another
     side of its point when it would overlap one already placed. vrefs are vertical reference lines."""
     refs, vrefs = refs or [], vrefs or []
@@ -207,6 +208,9 @@ def scatter_panel(svg: Svg, x: float, y: float, w: float, h: float, points: list
     y_lo, y_hi = padded(min(yv), max(yv), ylog, 0.12)
     xs, ys = Scale(x_lo, x_hi, x, x + w, log=xlog), Scale(y_lo, y_hi, y + h, y, log=ylog)
     frame(svg, x, y, w, h, xs, ys, xlabel, ylabel, title, xfmt, yfmt)
+    for ln in paths or []:   # thin lines that join the points of one family: {"color", "points": [(x, y), ...]}
+        d = " ".join(f"{'M' if i == 0 else 'L'}{xs(px):.1f},{ys(py):.1f}" for i, (px, py) in enumerate(ln["points"]))
+        svg.add(f'<path d="{d}" fill="none" stroke="{ln["color"]}" stroke-width="2" stroke-linejoin="round" opacity="0.55"/>')
     for r in refs:
         py = ys(r["value"])
         svg.line(x, py, x + w, py, stroke=INK2, width=1.5, dash="6 4")

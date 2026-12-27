@@ -63,6 +63,17 @@
 <circle cx="353.3" cy="267.1" r="2.5" fill="#f2a600"/>
 <circle cx="394.7" cy="270.5" r="2.5" fill="#f2a600"/>
 <circle cx="436.0" cy="272.4" r="4.5" fill="#f2a600" stroke="#ffffff" stroke-width="2"/>
+<path d="M64.0,247.3 L105.3,270.4 L146.7,280.6 L188.0,287.6 L229.3,293.3 L270.7,295.8 L312.0,298.6 L353.3,300.3 L394.7,303.6 L436.0,305.6" fill="none" stroke="#ee7fac" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="64.0" cy="247.3" r="2.5" fill="#ee7fac"/>
+<circle cx="105.3" cy="270.4" r="2.5" fill="#ee7fac"/>
+<circle cx="146.7" cy="280.6" r="2.5" fill="#ee7fac"/>
+<circle cx="188.0" cy="287.6" r="2.5" fill="#ee7fac"/>
+<circle cx="229.3" cy="293.3" r="2.5" fill="#ee7fac"/>
+<circle cx="270.7" cy="295.8" r="2.5" fill="#ee7fac"/>
+<circle cx="312.0" cy="298.6" r="2.5" fill="#ee7fac"/>
+<circle cx="353.3" cy="300.3" r="2.5" fill="#ee7fac"/>
+<circle cx="394.7" cy="303.6" r="2.5" fill="#ee7fac"/>
+<circle cx="436.0" cy="305.6" r="4.5" fill="#ee7fac" stroke="#ffffff" stroke-width="2"/>
 <line x1="524.0" y1="282.4" x2="896.0" y2="282.4" stroke="#e7e7e7" stroke-width="1.0"/>
 <text x="516.0" y="286.4" font-size="11" fill="#666666" text-anchor="end" font-weight="400" font-variant-numeric="tabular-nums">0.3</text>
 <line x1="524.0" y1="234.4" x2="896.0" y2="234.4" stroke="#e7e7e7" stroke-width="1.0"/>
@@ -157,6 +168,26 @@
 <circle cx="854.7" cy="267.5" r="2.5" fill="#f2a600"/>
 <circle cx="875.3" cy="269.6" r="2.5" fill="#f2a600"/>
 <circle cx="896.0" cy="270.6" r="4.5" fill="#f2a600" stroke="#ffffff" stroke-width="2"/>
+<path d="M524.0,233.6 L544.7,253.5 L565.3,264.9 L586.0,271.6 L606.7,276.0 L627.3,279.9 L648.0,285.2 L668.7,284.7 L689.3,289.3 L710.0,291.6 L730.7,293.8 L751.3,293.3 L772.0,294.1 L792.7,296.4 L813.3,297.2 L834.0,300.4 L854.7,300.2 L875.3,302.6 L896.0,303.4" fill="none" stroke="#ee7fac" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="524.0" cy="233.6" r="2.5" fill="#ee7fac"/>
+<circle cx="544.7" cy="253.5" r="2.5" fill="#ee7fac"/>
+<circle cx="565.3" cy="264.9" r="2.5" fill="#ee7fac"/>
+<circle cx="586.0" cy="271.6" r="2.5" fill="#ee7fac"/>
+<circle cx="606.7" cy="276.0" r="2.5" fill="#ee7fac"/>
+<circle cx="627.3" cy="279.9" r="2.5" fill="#ee7fac"/>
+<circle cx="648.0" cy="285.2" r="2.5" fill="#ee7fac"/>
+<circle cx="668.7" cy="284.7" r="2.5" fill="#ee7fac"/>
+<circle cx="689.3" cy="289.3" r="2.5" fill="#ee7fac"/>
+<circle cx="710.0" cy="291.6" r="2.5" fill="#ee7fac"/>
+<circle cx="730.7" cy="293.8" r="2.5" fill="#ee7fac"/>
+<circle cx="751.3" cy="293.3" r="2.5" fill="#ee7fac"/>
+<circle cx="772.0" cy="294.1" r="2.5" fill="#ee7fac"/>
+<circle cx="792.7" cy="296.4" r="2.5" fill="#ee7fac"/>
+<circle cx="813.3" cy="297.2" r="2.5" fill="#ee7fac"/>
+<circle cx="834.0" cy="300.4" r="2.5" fill="#ee7fac"/>
+<circle cx="854.7" cy="300.2" r="2.5" fill="#ee7fac"/>
+<circle cx="875.3" cy="302.6" r="2.5" fill="#ee7fac"/>
+<circle cx="896.0" cy="303.4" r="4.5" fill="#ee7fac" stroke="#ffffff" stroke-width="2"/>
 <text x="64.0" y="28.0" font-size="15" fill="#191919" text-anchor="start" font-weight="600" >Attention-pattern KL over the full training budget, two designs</text>
 <text x="64.0" y="48.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400" >Same seed, data and learning rate. Legend values: size as a share of the original query and key weights, then the final held-out KL.</text>
 <line x1="64.0" y1="68.0" x2="80.0" y2="68.0" stroke="#257de0" stroke-width="2"/>
@@ -169,6 +200,9 @@
 <text x="86.0" y="90.0" font-size="12" fill="#191919" text-anchor="start" font-weight="400" >256 neurons, rank-64 reader, lr 2e-4</text>
 <text x="312.8" y="90.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400" font-variant-numeric="tabular-nums">69% of original size, 0.462</text>
 <line x1="64.0" y1="104.0" x2="80.0" y2="104.0" stroke="#f2a600" stroke-width="2"/>
-<text x="86.0" y="108.0" font-size="12" fill="#191919" text-anchor="start" font-weight="400" >256 neurons, rank-64 reader, P frozen</text>
-<text x="322.2" y="108.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400" font-variant-numeric="tabular-nums">69% of original size, 0.33</text>
+<text x="86.0" y="108.0" font-size="12" fill="#191919" text-anchor="start" font-weight="400" >256 neurons, frozen rank-64 reader</text>
+<text x="307.3" y="108.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400" font-variant-numeric="tabular-nums">69% of original size, 0.33</text>
+<line x1="64.0" y1="122.0" x2="80.0" y2="122.0" stroke="#ee7fac" stroke-width="2"/>
+<text x="86.0" y="126.0" font-size="12" fill="#191919" text-anchor="start" font-weight="400" >256 neurons, frozen rank-64 reader, 10% cap</text>
+<text x="361.8" y="126.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400" font-variant-numeric="tabular-nums">69% of original size, 0.272</text>
 </svg>

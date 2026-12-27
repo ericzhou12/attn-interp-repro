@@ -43,7 +43,7 @@
       "note": "9.9% of key neurons die"
     },
     {
-      "label": "rank-128 reader, P frozen",
+      "label": "frozen rank-128 reader",
       "path": "runs/cost_r1/n256_r128_frozenP",
       "note": "stores the original projection unchanged"
     },
@@ -57,7 +57,7 @@
       "note": "smaller than the matrices it replaces"
     },
     {
-      "label": "rank-64 reader, P frozen",
+      "label": "frozen rank-64 reader",
       "path": "runs/cost_r2b/n256_r64_frozenP",
       "note": "the shared projection is kept at its starting value"
     },
@@ -87,40 +87,64 @@
       "repeat_of": "rank-64 reader"
     },
     {
-      "label": "512 neurons, rank-64 reader",
-      "path": "runs/cost_r3/n512_r64",
-      "note": "twice the neurons on the cheap reader"
-    },
-    {
-      "label": "512 neurons, rank-64 reader, 3.5% cap",
-      "path": "runs/cost_r3/n512_r64_cap3.5",
-      "note": "half the firing cap, so about as many neurons fire per word as in the 256-neuron design"
-    },
-    {
-      "label": "512 neurons, rank-32 reader",
-      "path": "runs/cost_r3/n512_r32"
-    },
-    {
-      "label": "rank-32 reader, P frozen",
+      "label": "frozen rank-32 reader",
       "path": "runs/cost_r3b/n256_r32_frozenP"
     },
     {
-      "label": "rank-96 reader, P frozen",
+      "label": "frozen rank-96 reader",
       "path": "runs/cost_r3b/n256_r96_frozenP"
     },
     {
-      "label": "512 neurons, rank-64 reader, P frozen",
+      "label": "512 neurons, frozen rank-64 reader",
       "path": "runs/cost_r3b/n512_r64_frozenP",
-      "note": "twice the neurons on the cheap frozen reader"
+      "note": "about 23 neurons fire per word, twice the 256-neuron designs"
     },
     {
-      "label": "512 neurons, rank-32 reader, P frozen",
-      "path": "runs/cost_r3b/n512_r32_frozenP"
+      "label": "512 neurons, frozen rank-32 reader",
+      "path": "runs/cost_r3b/n512_r32_frozenP",
+      "note": "about 22 neurons fire per word, twice the 256-neuron designs"
     },
     {
-      "label": "512 neurons, rank-64 reader, P frozen, 3.5% cap",
+      "label": "512 neurons, frozen rank-64 reader, 3.5% cap",
       "path": "runs/cost_r3b/n512_r64_frozenP_cap3.5",
-      "note": "half the firing cap, so about as many neurons fire per word as in the 256-neuron design"
+      "note": "half the firing cap, so about as many neurons fire per word as in the 256-neuron design",
+      "control": true
+    },
+    {
+      "label": "256 neurons, 14% cap",
+      "path": "runs/cost_r4/n256_cap14",
+      "note": "control: twice the firing cap, so about twice as many neurons fire per word",
+      "control": true
+    },
+    {
+      "label": "frozen rank-64 reader, 14% cap",
+      "path": "runs/cost_r4/n256_r64_frozenP_cap14",
+      "note": "control: twice the firing cap, so about twice as many neurons fire per word",
+      "control": true
+    },
+    {
+      "label": "256 neurons, 5% cap",
+      "path": "runs/cost_r5/n256_cap5",
+      "note": "the same design at another firing cap",
+      "control": true
+    },
+    {
+      "label": "256 neurons, 10% cap",
+      "path": "runs/cost_r5/n256_cap10",
+      "note": "the same design at another firing cap",
+      "control": true
+    },
+    {
+      "label": "frozen rank-64 reader, 5% cap",
+      "path": "runs/cost_r5/n256_r64_frozenP_cap5",
+      "note": "the same design at another firing cap",
+      "control": true
+    },
+    {
+      "label": "frozen rank-64 reader, 10% cap",
+      "path": "runs/cost_r5/n256_r64_frozenP_cap10",
+      "note": "the same design at another firing cap",
+      "control": true
     }
   ],
   "posthoc": {
@@ -151,10 +175,15 @@
       "stopped": "stopped at 50M by a rule set in advance, after getting worse at two checks in a row"
     },
     {
-      "label": "256 neurons, rank-64 reader, P frozen",
+      "label": "256 neurons, frozen rank-64 reader",
       "path": "runs/cost_100M/n256_r64_frozenP",
       "note": "the shared projection is kept at its starting value",
       "log": "runs/cost_100M/n256_r64_frozenP.log"
+    },
+    {
+      "label": "256 neurons, frozen rank-64 reader, 10% cap",
+      "path": "runs/cost_100M/n256_r64_frozenP_cap10",
+      "log": "runs/cost_100M/n256_r64_frozenP_cap10.log"
     }
   ],
   "reader_health": [

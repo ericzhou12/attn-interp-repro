@@ -87,28 +87,36 @@ def frontier(group: str = "cost", name: str = "cost_frontier") -> Path | None:
     runs = [r for r in load(group) if r["param_budget"] and r["evals"][-1]["train_tokens"] >= 0.99 * r["args"]["tokens"]]
     if not runs:
         return None
-    svg = Svg(920, 420, "Parameter cost against fidelity")
+    svg = Svg(920, 456, "Parameter cost against fidelity")
     svg.text(64, 28, "What each variant costs, and what it keeps", size=15, fill="#191919", weight=600)
     repeats = [r for r in runs if r.get("repeat_of")]
     runs = [r for r in runs if not r.get("repeat_of")]
+    # how many neurons fire per token decides a lot by itself, so designs that fire many more are set apart
+    act = lambda r: (r["evals"][-1]["q_neurons_active_per_token"] + r["evals"][-1]["k_neurons_active_per_token"]) / 2  # noqa: E731
+    dense = {id(r) for r in runs if act(r) > 1.4 * act(runs[0])}
     svg.text(64, 48, "Each point is one design at the same token budget. Blue: nothing is both cheaper and more "
              "faithful." + (" Rings: a second seed." if repeats else ""), size=12)
+    if dense:
+        svg.text(64, 64, "Orange: about twice as many neurons fire per token, which helps by itself, so not like-for-like.",
+                 size=12)
     for key, title, x0 in (("kl_attn_pattern", "Attention-pattern KL (nats)", 64),
                            ("kl_next_token", "Next-token KL (nats)", 524)):
-        pts = [{"x": 100 * r["param_budget"], "y": r["evals"][-1][key],
+        pts = [{"x": 100 * r["param_budget"], "y": r["evals"][-1][key], "dense": id(r) in dense,
+                "control": bool(r.get("control")),
                 "label": ("toy: " if is_toy(r) else "") + r["label"]} for r in runs]
+        like = [p for p in pts if not p["dense"] and not p["control"]]
         for p in pts:
             beaten = any(o is not p and o["x"] <= p["x"] and o["y"] <= p["y"] and (o["x"], o["y"]) != (p["x"], p["y"])
-                         for o in pts)
-            p["color"] = MUTED if beaten else SERIES[0]
-        if len(pts) > 7:  # too many to name: keep the names of the best trade-offs and of the largest design
-            biggest = max(pts, key=lambda p: p["x"])
+                         for o in like)
+            p["color"] = SERIES[1] if p["dense"] else MUTED if beaten or p["control"] else SERIES[0]
+        if len(pts) > 7:  # too many to name: keep the best trade-offs, the largest design and the denser ones
+            biggest = max(like, key=lambda p: p["x"])
             for p in pts:
-                if p["color"] == MUTED and p is not biggest:
+                if (p["color"] == MUTED or p["control"]) and p is not biggest:
                     p["label"] = ""
         pts += [{"x": 100 * r["param_budget"], "y": r["evals"][-1][key], "label": "", "color": "#666666", "hollow": True}
                 for r in repeats]
-        scatter_panel(svg, x0, 96, 372, 250, pts, "neuron parameters (% of native Q+K)", title, ylog=True,
+        scatter_panel(svg, x0, 112, 372, 270, pts, "neuron parameters (% of native Q+K)", title, ylog=True,
                       vrefs=[{"value": 100, "label": "native size"}], xfmt=lambda v: f"{v:.0f}%")
     OUT.mkdir(parents=True, exist_ok=True)
     svg.save(OUT / f"{name}.svg")
@@ -423,7 +431,55 @@ def caps(group: str = "reproduction", name: str = "cap_rows") -> Path | None:
     return OUT / f"{name}.svg"
 
 
-FIGURES = {"fidelity": fidelity, "scale": scale, "caps": caps, "pairs": pairs, "stability": stability, "twins": twins,
+def firing(group: str = "cost", name: str = "firing_count") -> Path | None:
+    """Fidelity against how many neurons fire per token, for runs of one budget. Runs that share a reader are
+    joined by a line, whether they differ in neuron count or in firing cap. Both axes are logarithmic."""
+    import re
+    runs = [r for r in load(group) if r["param_budget"] and not r.get("repeat_of")
+            and r["evals"][-1]["train_tokens"] >= 0.99 * r["args"]["tokens"]]
+    if not runs:
+        return None
+    act = lambda r: (r["evals"][-1]["q_neurons_active_per_token"] + r["evals"][-1]["k_neurons_active_per_token"]) / 2  # noqa: E731
+    same = [r for r in runs if r["args"]["lr"] == runs[0]["args"]["lr"]
+            and r["evals"][-1]["train_tokens"] == runs[0]["evals"][-1]["train_tokens"]]
+    fams = []
+    for label, color, pattern in (("full reader", SERIES[0], r"^(baseline|n\d+)$"),
+                                  ("frozen rank-64 reader", SERIES[1], r"^(n\d+_)?r64_frozenP$"),
+                                  ("frozen rank-32 reader", SERIES[2], r"^(n\d+_)?r32_frozenP$")):
+        members = sorted((r for r in same if re.match(pattern, r["args"].get("variant") or "")), key=act)
+        if len(members) > 1:
+            fams.append((label, color, members))
+    if len(fams) < 2:
+        return None
+    in_fam = {id(r) for _, _, members in fams for r in members}
+    others = [r for r in same if id(r) not in in_fam]
+    what = lambda r: f'{r["args"].get("neurons_per_head") or 256} neurons, {100 * r["args"]["rate_cap"]:g}% cap'  # noqa: E731
+    toy = "toy: " if any(is_toy(r) for r in same) else ""
+    svg = Svg(920, 472, "Fidelity against how many neurons fire per token")
+    for key, title, x0 in (("kl_attn_pattern", "Attention-pattern KL (nats, log scale)", 64),
+                           ("kl_next_token", "Next-token KL (nats, log scale)", 524)):
+        pts = [{"x": act(r), "y": r["evals"][-1][key], "color": color,
+                "label": what(r) if fi == 0 else ""}
+               for fi, (_, color, members) in enumerate(fams) for i, r in enumerate(members)]
+        pts += [{"x": act(r), "y": r["evals"][-1][key], "color": MUTED, "label": ""} for r in others]
+        scatter_panel(svg, x0, 134, 372, 270, pts, "neurons firing per token, log scale", title, ylog=True, xlog=True,
+                      paths=[{"color": color, "points": [(act(r), r["evals"][-1][key]) for r in members]}
+                             for _, color, members in fams])
+    svg.text(64, 28, toy + "Fidelity is mostly a matter of how many neurons fire", size=15, fill="#191919", weight=600)
+    svg.text(64, 48, "Each point is one design after the same short budget. Runs that share a reader are joined, whether "
+             "they differ in neuron count or firing cap.", size=12)
+    def sizes(members) -> str:
+        lo, hi = (f'{100 * f(r["param_budget"] for r in members):.0f}%' for f in (min, max))
+        return lo if lo == hi else f"{lo} to {hi}"
+
+    legend(svg, 64, 72, [(color, f"{label} ({sizes(members)} of native size)", "") for label, color, members in fams]
+           + ([(MUTED, "other designs", "")] if others else []), 820)
+    OUT.mkdir(parents=True, exist_ok=True)
+    svg.save(OUT / f"{name}.svg")
+    return OUT / f"{name}.svg"
+
+
+FIGURES = {"fidelity": fidelity, "scale": scale, "caps": caps, "firing": firing, "pairs": pairs, "stability": stability, "twins": twins,
            "frontier": frontier, "fullbudget": fullbudget, "inside": inside, "collapse": collapse}
 
 if __name__ == "__main__":

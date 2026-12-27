@@ -586,6 +586,9 @@
     const g = geometry(W, H, cfg, padRange(Math.min(...xv), Math.max(...xv), cfg.xLog, 0.12), padRange(Math.min(...yv), Math.max(...yv), cfg.yLog, 0.14));
     const svg = sv('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': cfg.aria || '' });
     axes(svg, g, cfg);
+    // optional thin lines that join points of one family, drawn under the points: [{color, pts: [[x, y], ...]}]
+    (cfg.paths || []).forEach((ln) => svg.append(sv('path', { d: ln.pts.map((q, i) => (i ? 'L' : 'M') + g.xs(q[0]).toFixed(1) + ',' + g.ys(q[1]).toFixed(1)).join(' '),
+      fill: 'none', stroke: ln.color, 'stroke-width': 2, 'stroke-linejoin': 'round', opacity: 0.55 })));
     plot.replaceChildren(svg);
     const tip = tooltip(plot);
     const boxes = cfg.pts.map((p) => { const px = g.xs(p.x), py = g.ys(p.y); return [px - 8, py - 8, px + 8, py + 8]; });
@@ -1020,9 +1023,16 @@
     }
     // the smallest design that no other design beats on both size and attention-pattern KL
     const akl = (r) => last(r.evals).kl_attn_pattern;
-    const front = runs.filter((r) => !runs.some((o) => o !== r && o.param_budget <= r.param_budget && akl(o) <= akl(r) && (o.param_budget < r.param_budget || akl(o) < akl(r))))
+    // how many neurons fire per word decides a lot by itself, so designs that fire many more than the first run are set apart
+    const act = (r) => { const e = last(r.evals); return (e.q_neurons_active_per_token + e.k_neurons_active_per_token) / 2; };
+    const act0 = runs[0] ? act(runs[0]) : 0;
+    const dense = (r) => act0 > 0 && act(r) > 1.4 * act0;
+    const like = runs.filter((r) => !dense(r) && !r.control), denseRuns = runs.filter(dense);   // controls test a reading; they are not designs on offer
+    const front = like.filter((r) => !like.some((o) => o !== r && o.param_budget <= r.param_budget && akl(o) <= akl(r) && (o.param_budget < r.param_budget || akl(o) < akl(r))))
       .sort((a, b) => a.param_budget - b.param_budget);
-    const full = runs.slice().sort((a, b) => b.param_budget - a.param_budget)[0];
+    const full = like.slice().sort((a, b) => b.param_budget - a.param_budget)[0];
+    const denseText = denseRuns.length ? ' Orange points are designs in which about ' + sig(denseRuns.reduce((a, r) => a + act(r), 0) / denseRuns.length, 2) + ' neurons fire per word, against about ' + sig(act0, 2)
+      + ' in the rest. Firing more neurons improves the copy by itself, so they are not a like-for-like comparison and are left out of the best trade-offs.' : '';
     const lead = front.length && full && front[0] !== full
       ? ' The smallest design that nothing else beats is the ' + label(front[0]) + ': it stores ' + pct(front[0].param_budget, 0) + ' of the original size and reaches an attention-pattern KL of ' + klf(akl(front[0]))
         + ' after ' + sig(last(front[0].evals).train_tokens / 1e6, 2) + 'M training tokens, against ' + klf(akl(full)) + ' for the full design on the same budget.' : '';
@@ -1042,29 +1052,80 @@
         + ' worse in the short runs. The full-budget charts below show what happened.';
     }
     text.textContent = (base ? 'The 256-neuron layer stores ' + pct(base, 1) + ' as many numbers as the query and key matrices it replaces, almost all of it in the weights each neuron uses to read the 2,048-wide residual stream. ' : '')
-      + (runs.length > 1 ? 'In the first two charts each point is a different design trained from the start on the same data for the same number of tokens. Down and to the left is better.' + lead + fullText + noise
+      + (runs.length > 1 ? 'In the first two charts each point is a different design trained from the start on the same data for the same number of tokens. Down and to the left is better.' + lead + denseText + fullText + noise
         : 'Cheaper designs have not been trained yet; this section fills in as those runs finish.');
     if (cutText) text.after(el('p', { text: cutText.trim() }));
     if (!runs.length) { figs.append(el('p', { class: 'empty', text: 'No cost runs yet.' })); $('#cost-table').append(el('p', { class: 'empty', text: 'No runs yet.' })); return; }
     const mk = (key, title) => {
-      const pts = runs.map((r) => { const e = last(r.evals); return { x: 100 * r.param_budget, y: e[key], label: label(r),
-        tip: [{ name: 'parameters', value: pct(r.param_budget, 1) + ' of native' }, { name: 'attention-pattern KL', value: klf(e.kl_attn_pattern) }, { name: 'next-token KL', value: klf(e.kl_next_token) }] }; });
-      pts.forEach((p) => { p.color = pts.some((o) => o !== p && o.x <= p.x && o.y <= p.y && (o.x < p.x || o.y < p.y)) ? 'var(--muted-mark)' : 'var(--s1)'; });
-      // with many designs, name only the best trade-offs and the largest design; the rest are named on hover and in the table
-      const biggest = pts.slice().sort((a, b) => b.x - a.x)[0];
-      if (pts.length > 7) pts.forEach((p) => { if (p.color !== 'var(--s1)' && p !== biggest) { p.name = p.label; p.label = ''; } });
+      const pts = runs.map((r) => { const e = last(r.evals); return { x: 100 * r.param_budget, y: e[key], label: label(r), dense: dense(r), control: !!r.control,
+        tip: [{ name: 'parameters', value: pct(r.param_budget, 1) + ' of native' }, { name: 'attention-pattern KL', value: klf(e.kl_attn_pattern) }, { name: 'next-token KL', value: klf(e.kl_next_token) },
+          { name: 'neurons firing per word', value: sig(act(r), 3) }] }; });
+      const likePts = pts.filter((p) => !p.dense && !p.control);
+      pts.forEach((p) => { p.color = p.dense ? 'var(--s2)' : p.control ? 'var(--muted-mark)' : likePts.some((o) => o !== p && o.x <= p.x && o.y <= p.y && (o.x < p.x || o.y < p.y)) ? 'var(--muted-mark)' : 'var(--s1)'; });
+      // with many designs, name only the best trade-offs, the largest design and the denser ones; the rest are named on hover and in the table
+      const biggest = likePts.slice().sort((a, b) => b.x - a.x)[0];
+      if (pts.length > 7) pts.forEach((p) => { if ((p.color === 'var(--muted-mark)' || p.control) && p !== biggest) { p.name = p.label; p.label = ''; } });
       const tablePts = pts.slice();
       repeats.forEach((r) => { const e = last(r.evals); pts.push({ x: 100 * r.param_budget, y: e[key], label: '', name: label(r), hollow: true, color: 'var(--ink-2)',
         tip: [{ name: 'repeats', value: r.repeat_of }, { name: 'attention-pattern KL', value: klf(e.kl_attn_pattern) }, { name: 'next-token KL', value: klf(e.kl_next_token) }] }); });
       figure(figs, { title: title, note: 'Blue: no other variant is both smaller and closer to the original.' + (pts.length > tablePts.length || tablePts.some((p) => !p.label) ? ' Unnamed points are named on hover and in the table.' : ''),
         legend: [{ name: 'best trade-offs', color: 'var(--s1)', box: true }, { name: 'beaten by another variant', color: 'var(--muted-mark)', box: true }]
+          .concat(pts.some((p) => p.dense) ? [{ name: 'more neurons firing per word: not like-for-like', color: 'var(--s2)', box: true }] : [])
           .concat(repeats.length ? [{ name: 'same design, second seed', color: 'var(--ink-2)', ring: true }] : []) },
-        (plot, W) => scatterChart(plot, W, { pts: pts, yLog: true, xLabel: 'neuron parameters (% of the original query and key weights)', yLabel: 'nats, log scale',
+        (plot, W) => scatterChart(plot, W, { pts: pts, yLog: true, height: 380, xLabel: 'neuron parameters (% of the original query and key weights)', yLabel: 'nats, log scale',
           xFmt: (v) => Math.round(v) + '%', vrefs: [{ value: 100, label: 'original size' }], aria: title }),
-        { cols: ['variant', 'parameters', title], rows: pts.map((p) => [p.name || p.label, sig(p.x, 4) + '%', sig(p.y)]) });
+        { cols: ['variant', 'parameters', title, 'neurons firing per word'], rows: pts.map((p) => [p.name || p.label, sig(p.x, 4) + '%', sig(p.y), p.tip[3] ? p.tip[3].value : '']) });
     };
     mk('kl_attn_pattern', 'Size against attention-pattern KL');
     mk('kl_next_token', 'Size against next-token KL');
+    // the same runs placed by how many neurons fire per word. Runs that share a reader form one line,
+    // whether they differ in neuron count or in firing cap
+    const FAMS = [{ name: 'full reader', color: 'var(--s1)', test: (v) => /^(baseline|n\d+)$/.test(v) },
+      { name: 'frozen rank-64 reader', color: 'var(--s2)', test: (v) => /^(n\d+_)?r64_frozenP$/.test(v) },
+      { name: 'frozen rank-32 reader', color: 'var(--s3)', test: (v) => /^(n\d+_)?r32_frozenP$/.test(v) }];
+    const sameSetup = (r) => runs[0] && r.args.lr === runs[0].args.lr && last(r.evals).train_tokens === last(runs[0].evals).train_tokens;
+    const fams = FAMS.map((f) => Object.assign({}, f, { runs: runs.filter((r) => sameSetup(r) && f.test(r.args.variant || '')).sort((a, b) => act(a) - act(b)) })).filter((f) => f.runs.length > 1);
+    if (fams.length > 1 && fams[0].name === 'full reader' && fams[0].runs.length > 2) {
+      const inFam = new Set(fams.flatMap((f) => f.runs));
+      const others = runs.filter((r) => sameSetup(r) && !inFam.has(r));
+      const what = (r) => (r.args.neurons_per_head || 256) + ' neurons, ' + String(Number((100 * r.args.rate_cap).toFixed(1))) + '% cap';
+      const sizes = (f) => { const b = Array.from(new Set(f.runs.slice().sort((x, y) => x.param_budget - y.param_budget).map((r) => pct(r.param_budget, 0)))); return b.length === 1 ? b[0] + ' of original size' : b[0] + ' to ' + last(b) + ' of original size'; };
+      // a family's line read off at some firing count, straight between neighbours on the log-log chart
+      const at = (f, x, key) => { for (let i = 1; i < f.runs.length; i++) { const a = f.runs[i - 1], b = f.runs[i];
+        if (act(a) <= x && x <= act(b)) { const u = Math.log(x / act(a)) / Math.log(act(b) / act(a)); return Math.exp(Math.log(last(a.evals)[key]) + u * (Math.log(last(b.evals)[key]) - Math.log(last(a.evals)[key]))); } } return null; };
+      const F0 = fams[0], F1 = fams[1];
+      const over = F1.runs.map((r) => { const y0 = at(F0, act(r), 'kl_attn_pattern'); return y0 ? akl(r) / y0 - 1 : null; }).filter((v) => v !== null);
+      const lo = F0.runs[0], hi = last(F0.runs);
+      const perDouble = Math.pow(akl(hi) / akl(lo), Math.log(2) / Math.log(act(hi) / act(lo)));
+      const note = 'The same short runs as above, placed by how many of a head\u2019s neurons fire on a word, not by size. Both axes are logarithmic. Runs that share a reader fall close to one line, whether they got their firing count from fewer neurons, more neurons or a different firing cap: for the full reader that covers '
+        + Array.from(new Set(F0.runs.map((r) => (r.args.neurons_per_head || 256)))).sort((x, y) => x - y).join(', ') + ' neurons per head and caps from ' + pct(Math.min(...F0.runs.map((r) => r.args.rate_cap)), 0) + ' to ' + pct(Math.max(...F0.runs.map((r) => r.args.rate_cap)), 0)
+        + '. So the number of neurons matters little by itself; what matters is how many fire. Along the full reader\u2019s line, firing twice as many neurons lowers attention-pattern KL by about ' + pct(1 - perDouble, 0) + '.'
+        + (over.length ? ' The ' + F1.name + ' sits ' + pct(Math.min(...over), 0) + (Math.max(...over) - Math.min(...over) > 0.015 ? ' to ' + pct(Math.max(...over), 0) : '') + ' above that line at the same firing count, at ' + sizes(F1).replace(' of original size', '') + ' of the size.' : '')
+        + ' So a smaller layer can be had at the same fidelity by letting more neurons fire, and each score is then a longer list of pairs.';
+      const tipOf = (r) => { const e = last(r.evals); return [{ name: 'neurons firing per word', value: sig(act(r), 3) }, { name: 'size', value: pct(r.param_budget, 1) + ' of original' },
+        { name: 'attention-pattern KL', value: klf(e.kl_attn_pattern) }, { name: 'next-token KL', value: klf(e.kl_next_token) }]; };
+      // only the first family's points are named on the chart; the rest are named by the legend, on hover and in the table
+      const ptsFor = (key) => fams.flatMap((f, fi) => f.runs.map((r, i) => ({ x: act(r), y: last(r.evals)[key], color: f.color, label: fi === 0 ? what(r) : '',
+        name: f.name + ': ' + what(r), fam: f.name, run: r, tip: tipOf(r) })))
+        .concat(others.map((r) => ({ x: act(r), y: last(r.evals)[key], color: 'var(--muted-mark)', label: '', name: label(r), fam: 'other design', run: r, tip: tipOf(r) })));
+      const KEYS2 = [['kl_attn_pattern', 'attention-pattern KL'], ['kl_next_token', 'next-token KL']];
+      const tablePts = ptsFor('kl_attn_pattern').sort((x, y) => (x.fam < y.fam ? -1 : x.fam > y.fam ? 1 : x.x - y.x));
+      figure(figs, { title: 'Fidelity against how many neurons fire', wide: true, note: note,
+        legend: fams.map((f) => ({ name: f.name + ' (' + sizes(f) + ')', color: f.color })).concat(others.length ? [{ name: 'other designs', color: 'var(--muted-mark)', box: true }] : []) },
+        (plot, W) => {
+          const n = W > 640 ? 2 : 1, gap = 24, w = Math.floor((W - gap * (n - 1)) / n);
+          const row = el('div', { style: 'display:flex;flex-wrap:wrap;gap:' + gap + 'px' });
+          plot.replaceChildren(row);
+          KEYS2.forEach((kt) => {
+            const sub = el('div', { class: 'plot', style: 'width:' + w + 'px' });
+            row.append(sub);
+            scatterChart(sub, w, { pts: ptsFor(kt[0]), paths: fams.map((f) => ({ color: f.color, pts: f.runs.map((r) => [act(r), last(r.evals)[kt[0]]]) })), xLog: true, yLog: true, height: 360,
+              xLabel: 'neurons firing per word, log scale', yLabel: kt[1] + ' (nats, log scale)', aria: kt[1] + ' against neurons firing per word' });
+          });
+        },
+        { cols: ['reader', 'design', 'neurons firing per word', 'size (% of original)', 'attention-pattern KL', 'next-token KL'],
+          rows: tablePts.map((q) => [q.fam, q.fam === 'other design' ? q.name : what(q.run), sig(q.x, 3), pct(q.run.param_budget, 1), klf(last(q.run.evals).kl_attn_pattern), klf(last(q.run.evals).kl_next_token)]) });
+    }
     // the cheap design against the full one, both trained for the full budget
     const fullRuns = (D.runs.cost_full || []).filter((r) => r.param_budget && r.evals.length);
     if (fullRuns.length > 1) {

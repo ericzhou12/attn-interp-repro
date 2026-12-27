@@ -41,6 +41,7 @@ def run_record(entry: dict) -> dict | None:
     rec = {"label": entry["label"], "path": entry["path"], "note": entry.get("note", ""),
            "repeat_of": entry.get("repeat_of"),   # label of the design this run repeats with another seed
            "stopped": entry.get("stopped"),       # why a run ended short of its token budget, if it did
+           "control": bool(entry.get("control")),  # a run made to test a reading, not a design on offer
            "toy": Path(args["model"]).expanduser().exists(), "param_budget": res.get("param_budget"),
            "args": {k: args[k] for k in ARG_KEYS if k in args},
            "evals": [{k: e[k] for k in EVAL_KEYS if k in e} for e in res["evals"]]}
