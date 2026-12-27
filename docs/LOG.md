@@ -1543,3 +1543,22 @@ look for existing methods that improve this kind of sparse layer, or hill-climb 
   activation without shrinkage (JumpReLU, Rajamanoharan et al. 2024; Gated SAEs, 2404.16014); more updates per
   token (batch 2 was 3.5% / 5.2% better at 10M); more or fresher data ("Scaling Laws for SAE Training Data",
   2611.07756, not yet read).
+
+### 2026-12-27: first screens for the new goal: settings that need no code change (17:30)
+
+- Queued: `bash scripts/screen.sh kl_r1 10e6 "b4|--batch 4" "b2_lr3e-4|--batch 2 --lr 3e-4" "b2_lr1.2e-3|--batch 2 --lr 1.2e-3" "wout0.3|--w-out 0.3" "wout3|--w-out 3" "b1|--batch 1"`
+  Full design, 7% cap, seed 0, 10M token-steps each, about 90 minutes in all.
+- Baselines at the same budget: batch 8, lr 6e-4, w-out 1: 0.3791 / 0.01406 with 11.9 neurons firing per token
+  (second seed 0.3794 / 0.01396). Batch 2, lr 6e-4 (`runs/sens_r1/batch2`): 0.3660 / 0.01333 with 9.9 firing.
+- Why these: the batch-2 run is 3.5% / 5.2% better while firing fewer neurons. On the firing-count line a design
+  firing 9.9 would be expected at about 0.415, so batch 2 is about 12% below the line: four times as many updates
+  on the same tokens is a real gain, not a firing-count effect. These screens ask how far that goes (batch 4, 1),
+  whether the learning rate should move with the batch, and whether the weighting between the attention-pattern
+  and output terms of the loss matters for next-token KL, which is the number Eric cares about.
+- How each will be judged: both KLs, the firing count, and the KL the firing-count line predicts at that count
+  (0.3791 x (firing / 11.9)^-0.49). Seed noise is about 1%.
+- What these cannot show: 10M token-steps; a setting that helps a short run may matter less at 100M, where the
+  model has had 12,207 updates at batch 8 already. The best setting gets a 100M run before it is believed.
+- Small batches also make the rate cap stricter in effect, because the firing rate is estimated on each batch
+  (at batch 2 the busiest neuron ends at 6.3% against 7.6% at batch 8). That is a second reason the firing count
+  has to be read beside the KL.

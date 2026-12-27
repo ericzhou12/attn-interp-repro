@@ -858,7 +858,7 @@ output, an activation without shrinkage, and more updates or more data.
 
 ## What changed in the repo
 
-Committed on 2026-12-27 as seven commits on the branch `repro-results-2026-12-27`; `main` is unchanged.
+Everything up to 17:35 on 2026-12-27 is on `main` (pushed).
 
 - `cache_acts.py`, `qkn/cache.py`, `train.py --cache`: the activation cache.
 - `qkn/neurons.py`, `train.py`: cheaper variants (`--neurons-per-head`, `--enc-rank`, `--freeze-proj`)
@@ -881,8 +881,9 @@ Committed on 2026-12-27 as seven commits on the branch `repro-results-2026-12-27
   checked unchanged), except those of the run in progress.
 - `analysis/summary.py` no longer stops on the twins-origin file.
 - `analysis/pair_metrics.py` (Opus agent): the post's pair metrics. `analysis/links_by_layer.py`: the
-  original model's strong links at every layer. Both written after the commits above; not committed.
-- `analysis/reading_path.py`, `analysis/token_only.py`: where a cheaper reader could come from, and the counting baseline. Not committed with the first seven.
+  original model's strong links at every layer.
+- `analysis/reading_path.py`, `analysis/token_only.py`: where a cheaper reader could come from, and the
+  counting baseline.
 - 128 tests pass (`bash scripts/check.sh`), all on toy models.
 
 ## How to look at it
