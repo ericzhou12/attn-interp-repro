@@ -1,0 +1,22 @@
+{
+  "run": "runs/Qwen3-1.7B_L12_cap0.07_seed0",
+  "train_tokens": 99999744,
+  "caveat": "Picked by hand. Each description is a reading of the neuron's strongest firings, not a measured label.",
+  "stops": [
+    {
+      "title": "A surname looks for its first name",
+      "passage": 0, "head": 4, "i": 104, "j": 103, "query_tok": " Hel", "key_tok": " Roy",
+      "note": "\u201cHel\u201d starts the surname Helu and looks back at \u201cRoy\u201d. The largest entry pairs query neuron 112, which fires part-way through unfamiliar names (Dimpel, Calumet, Prunella), with key neuron 19, which fires on name words (Patton, Runge, Wells). Pick \u201cBurk\u201d a few words on: the same query neuron sends it back to \u201cRex\u201d."
+    },
+    {
+      "title": "Back to how the sentence opened",
+      "passage": 1, "head": 4, "i": 96, "j": 93, "query_tok": " be", "key_tok": " While",
+      "note": "\u201cbe\u201d looks back at \u201cWhile\u201d, the word that opened its sentence. One entry carries a third of the score. Its key neuron, 130, fires on sentence openers such as As, For, By and When. Only 24 pairs are active here, far fewer than usual."
+    },
+    {
+      "title": "A place name, carried by one pair",
+      "passage": 2, "head": 6, "i": 16, "j": 16, "query_tok": " County", "key_tok": " County",
+      "note": "This head mostly attends to the word it is on. Here one same-numbered pair, Q102 \u00d7 K102, carries 2.03 of the 6.97, and both neurons fire on place names (Michigan, the Netherlands, Dublin, Ireland). Training started with every query neuron wired to the key neuron of the same number. This pair kept that wiring; most did not."
+    }
+  ]
+}

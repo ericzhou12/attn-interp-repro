@@ -1,0 +1,216 @@
+{
+  "reproduction": [
+    {
+      "label": "seed 0",
+      "path": "runs/Qwen3-1.7B_L12_cap0.07_seed0"
+    },
+    {
+      "label": "seed 1",
+      "path": "runs/Qwen3-1.7B_L12_cap0.07_seed1"
+    },
+    {
+      "label": "seed 0, 5% cap",
+      "path": "runs/Qwen3-1.7B_L12_cap0.05_seed0"
+    }
+  ],
+  "stability": [
+    {
+      "label": "seed 0",
+      "path": "runs/stability_cap0.07.json"
+    },
+    {
+      "label": "seed 0, before training",
+      "path": "runs/stability_cap0.07_init.json"
+    }
+  ],
+  "cost": [
+    {
+      "label": "256 neurons",
+      "path": "runs/cost_r1/n256",
+      "note": "the post's design"
+    },
+    {
+      "label": "192 neurons",
+      "path": "runs/cost_r1/n192"
+    },
+    {
+      "label": "128 neurons",
+      "path": "runs/cost_r1/n128"
+    },
+    {
+      "label": "rank-128 reader",
+      "path": "runs/cost_r1/n256_r128",
+      "note": "9.9% of key neurons die"
+    },
+    {
+      "label": "rank-128 reader, P frozen",
+      "path": "runs/cost_r1/n256_r128_frozenP",
+      "note": "stores the original projection unchanged"
+    },
+    {
+      "label": "rank-96 reader",
+      "path": "runs/cost_r2/n256_r96"
+    },
+    {
+      "label": "rank-64 reader",
+      "path": "runs/cost_r1/n256_r64",
+      "note": "smaller than the matrices it replaces"
+    },
+    {
+      "label": "rank-64 reader, P frozen",
+      "path": "runs/cost_r2b/n256_r64_frozenP",
+      "note": "the shared projection is kept at its starting value"
+    },
+    {
+      "label": "rank-32 reader",
+      "path": "runs/cost_r2/n256_r32"
+    },
+    {
+      "label": "192 neurons, rank-64 reader",
+      "path": "runs/cost_r2/n192_r64"
+    },
+    {
+      "label": "rank-128 reader, lr 2e-4",
+      "path": "runs/cost_r2/n256_r128_lr2e-4",
+      "note": "one third of the learning rate"
+    },
+    {
+      "label": "256 neurons, seed 1",
+      "path": "runs/cost_r1_seed1/n256",
+      "note": "same design as the first row, different seed: shows run-to-run noise",
+      "repeat_of": "256 neurons"
+    },
+    {
+      "label": "rank-64 reader, seed 1",
+      "path": "runs/cost_r1_seed1/n256_r64",
+      "note": "second seed of the rank-64 design",
+      "repeat_of": "rank-64 reader"
+    },
+    {
+      "label": "512 neurons, rank-64 reader",
+      "path": "runs/cost_r3/n512_r64",
+      "note": "twice the neurons on the cheap reader"
+    },
+    {
+      "label": "512 neurons, rank-64 reader, 3.5% cap",
+      "path": "runs/cost_r3/n512_r64_cap3.5",
+      "note": "half the firing cap, so about as many neurons fire per word as in the 256-neuron design"
+    },
+    {
+      "label": "512 neurons, rank-32 reader",
+      "path": "runs/cost_r3/n512_r32"
+    },
+    {
+      "label": "rank-32 reader, P frozen",
+      "path": "runs/cost_r3b/n256_r32_frozenP"
+    },
+    {
+      "label": "rank-96 reader, P frozen",
+      "path": "runs/cost_r3b/n256_r96_frozenP"
+    },
+    {
+      "label": "512 neurons, rank-64 reader, P frozen",
+      "path": "runs/cost_r3b/n512_r64_frozenP",
+      "note": "twice the neurons on the cheap frozen reader"
+    },
+    {
+      "label": "512 neurons, rank-32 reader, P frozen",
+      "path": "runs/cost_r3b/n512_r32_frozenP"
+    },
+    {
+      "label": "512 neurons, rank-64 reader, P frozen, 3.5% cap",
+      "path": "runs/cost_r3b/n512_r64_frozenP_cap3.5",
+      "note": "half the firing cap, so about as many neurons fire per word as in the 256-neuron design"
+    }
+  ],
+  "posthoc": {
+    "label": "seed 0, 100M token-steps",
+    "path": "runs/posthoc_compress_seed0.json"
+  },
+  "stability_origin": {
+    "label": "seeds 0 and 1, 100M token-steps",
+    "path": "runs/stability_origin_cap0.07.json"
+  },
+  "cost_full": [
+    {
+      "label": "256 neurons, full reader",
+      "path": "runs/Qwen3-1.7B_L12_cap0.07_seed0",
+      "note": "the post's design",
+      "log": "runs/seed0.log"
+    },
+    {
+      "label": "256 neurons, rank-64 reader",
+      "path": "runs/cost_100M/n256_r64",
+      "log": "runs/cost_100M/n256_r64.log"
+    },
+    {
+      "label": "256 neurons, rank-64 reader, lr 2e-4",
+      "path": "runs/cost_100M/n256_r64_lr2e-4",
+      "note": "one third of the learning rate; stopped at 50M",
+      "log": "runs/cost_100M/n256_r64_lr2e-4.log",
+      "stopped": "stopped at 50M by a rule set in advance, after getting worse at two checks in a row"
+    },
+    {
+      "label": "256 neurons, rank-64 reader, P frozen",
+      "path": "runs/cost_100M/n256_r64_frozenP",
+      "note": "the shared projection is kept at its starting value",
+      "log": "runs/cost_100M/n256_r64_frozenP.log"
+    }
+  ],
+  "reader_health": [
+    {
+      "path": "runs/reader_health.json",
+      "design": "256 neurons, rank-64 reader",
+      "stages": [
+        {
+          "label": "start",
+          "ckpt": "runs/cost_100M/n256_r64/ckpt_init.pt"
+        },
+        {
+          "label": "10M run, end",
+          "ckpt": "runs/cost_r1/n256_r64/ckpt_last.pt"
+        },
+        {
+          "label": "100M run, end",
+          "ckpt": "runs/cost_100M/n256_r64/ckpt_last.pt"
+        }
+      ],
+      "title": "Full budget: the shared projection, head by head",
+      "figure": "projection_collapse",
+      "caption": "The middle point is a separate, shorter run of the same design, because the long run's own half-way states were not saved. This is the state after each run. It does not show when the collapse happened, or whether it caused the bad training or came from it."
+    },
+    {
+      "path": "runs/reader_health_r64_lr2e-4.json",
+      "design": "256 neurons, rank-64 reader, lr 2e-4",
+      "title": "Lower rate: the shared projection during the run",
+      "figure": "projection_drift",
+      "caption": "These are checkpoints kept every 10M tokens during one run, so this is the drift as it happens, at a third of the learning rate. The run was stopped at 50M.",
+      "stages": [
+        {
+          "label": "start",
+          "ckpt": "runs/cost_100M/n256_r64_lr2e-4/ckpt_init.pt"
+        },
+        {
+          "label": "10M",
+          "ckpt": "runs/cost_100M/n256_r64_lr2e-4/ckpt_eval01.pt"
+        },
+        {
+          "label": "20M",
+          "ckpt": "runs/cost_100M/n256_r64_lr2e-4/ckpt_eval02.pt"
+        },
+        {
+          "label": "30M",
+          "ckpt": "runs/cost_100M/n256_r64_lr2e-4/ckpt_eval03.pt"
+        },
+        {
+          "label": "40M",
+          "ckpt": "runs/cost_100M/n256_r64_lr2e-4/ckpt_eval04.pt"
+        },
+        {
+          "label": "50M",
+          "ckpt": "runs/cost_100M/n256_r64_lr2e-4/ckpt_eval05.pt"
+        }
+      ]
+    }
+  ]
+}

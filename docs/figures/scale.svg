@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 340" width="920" height="340" font-family='system-ui, -apple-system, "Segoe UI", sans-serif' role="img" aria-label="What changing this layer costs">
+<title>What changing this layer costs</title><desc>Next-token KL when layer 12&#x27;s attention is rebuilt with neurons, against cruder changes to it.</desc>
+<rect width="920" height="340" fill="#ffffff"/>
+<text x="40.0" y="28.0" font-size="15" fill="#191919" text-anchor="start" font-weight="600" >What changing this layer costs</text>
+<text x="40.0" y="48.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400" >Next-token KL on held-out text when layer 12&#x27;s attention is changed. Lower is closer to the original model.</text>
+<line x1="40.0" y1="68.0" x2="56.0" y2="68.0" stroke="#257de0" stroke-width="2"/>
+<text x="62.0" y="72.0" font-size="12" fill="#191919" text-anchor="start" font-weight="400" >rebuilt with neurons</text>
+<line x1="203.1" y1="68.0" x2="219.1" y2="68.0" stroke="#a9a9a9" stroke-width="2"/>
+<text x="225.1" y="72.0" font-size="12" fill="#191919" text-anchor="start" font-weight="400" >cruder changes to the same layer</text>
+<line x1="300.0" y1="92.0" x2="300.0" y2="276.0" stroke="#e7e7e7" stroke-width="1.0"/>
+<text x="300.0" y="292.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="400" >0</text>
+<line x1="416.6" y1="92.0" x2="416.6" y2="276.0" stroke="#e7e7e7" stroke-width="1.0"/>
+<text x="416.6" y="292.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="400" >0.02</text>
+<line x1="533.2" y1="92.0" x2="533.2" y2="276.0" stroke="#e7e7e7" stroke-width="1.0"/>
+<text x="533.2" y="292.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="400" >0.04</text>
+<line x1="649.8" y1="92.0" x2="649.8" y2="276.0" stroke="#e7e7e7" stroke-width="1.0"/>
+<text x="649.8" y="292.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="400" >0.06</text>
+<line x1="766.3" y1="92.0" x2="766.3" y2="276.0" stroke="#e7e7e7" stroke-width="1.0"/>
+<text x="766.3" y="292.0" font-size="11" fill="#666666" text-anchor="middle" font-weight="400" >0.08</text>
+<text x="290.0" y="115.0" font-size="12" fill="#191919" text-anchor="end" font-weight="400" >neurons, the post (its own text)</text>
+<rect x="301.0" y="103.0" width="34.1" height="16" rx="2" fill="#257de0"/>
+<text x="344.1" y="115.0" font-size="12" fill="#191919" text-anchor="start" font-weight="400" font-variant-numeric="tabular-nums">0.0062</text>
+<text x="290.0" y="145.0" font-size="12" fill="#191919" text-anchor="end" font-weight="400" >neurons, this repo (seed 0)</text>
+<rect x="301.0" y="133.0" width="49.3" height="16" rx="2" fill="#257de0"/>
+<text x="359.3" y="145.0" font-size="12" fill="#191919" text-anchor="start" font-weight="400" font-variant-numeric="tabular-nums">0.00879</text>
+<text x="290.0" y="175.0" font-size="12" fill="#191919" text-anchor="end" font-weight="400" >attention replaced by its mean output</text>
+<rect x="301.0" y="163.0" width="354.4" height="16" rx="2" fill="#a9a9a9"/>
+<text x="664.4" y="175.0" font-size="12" fill="#191919" text-anchor="start" font-weight="400" font-variant-numeric="tabular-nums">0.0611</text>
+<text x="290.0" y="205.0" font-size="12" fill="#191919" text-anchor="end" font-weight="400" >attention block deleted</text>
+<rect x="301.0" y="193.0" width="362.2" height="16" rx="2" fill="#a9a9a9"/>
+<text x="672.2" y="205.0" font-size="12" fill="#191919" text-anchor="start" font-weight="400" font-variant-numeric="tabular-nums">0.0625</text>
+<text x="290.0" y="235.0" font-size="12" fill="#191919" text-anchor="end" font-weight="400" >every head attends to the first token</text>
+<rect x="301.0" y="223.0" width="416.5" height="16" rx="2" fill="#a9a9a9"/>
+<text x="726.5" y="235.0" font-size="12" fill="#191919" text-anchor="start" font-weight="400" font-variant-numeric="tabular-nums">0.0718</text>
+<text x="290.0" y="265.0" font-size="12" fill="#191919" text-anchor="end" font-weight="400" >every head attends uniformly</text>
+<rect x="301.0" y="253.0" width="493.2" height="16" rx="2" fill="#a9a9a9"/>
+<text x="803.2" y="265.0" font-size="12" fill="#191919" text-anchor="start" font-weight="400" font-variant-numeric="tabular-nums">0.085</text>
+<text x="560.0" y="314.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400" >next-token KL (nats per token)</text>
+</svg>

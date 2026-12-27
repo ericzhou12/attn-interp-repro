@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attention, itemized</title>
+<meta name="claude:search" content="An interactive explainer for sparse query and key neurons in one attention layer of Qwen3-1.7B. Pick a word in a passage and read its attention score as a ledger of neuron pairs, each with the text its neurons fire on. Charts below show fidelity to the original model, sparsity, and parameter cost. Also known as a neuron-based attention or QK neuron explorer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&family=IBM+Plex+Mono:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400..600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: an account book. The page is a ruled column of prose; the hero is one open
+   ledger page (passage on the left, itemised entry on the right). Ink is black, debits are red,
+   and the only other colours are the two sides of attention: query (blue) and key (amber). */
+:root {
+  --paper: #f3f4ef;
+  --surface: #ffffff;
+  --ink: #151a21;
+  --ink-2: #5a626d;
+  --ink-3: #8b929c;
+  --rule: #d9dcd4;
+  --grid: #e9ebe5;
+  --query: #257de0;
+  --key: #f2a600;
+  --debit: #ec4647;
+  --query-wash: rgba(37, 125, 224, 0.13);
+  --key-wash: rgba(242, 166, 0, 0.18);
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17;
+  --p1: #6a4ce2; --p2: #00b894; --p3: #f47230;
+  --muted-mark: #a9adb3;
+  --display: "Bricolage Grotesque", "Avenir Next Condensed", "Helvetica Neue", Arial, sans-serif;
+  --body: "Source Serif 4", "Iowan Old Style", Georgia, serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0e1116; --surface: #171b22; --ink: #eceef1; --ink-2: #a2a9b3; --ink-3: #747c87;
+    --rule: #2b313a; --grid: #232830; --query: #338ced; --key: #d28e05; --debit: #eb6263;
+    --query-wash: rgba(51, 140, 237, 0.22); --key-wash: rgba(210, 142, 5, 0.26);
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23;
+    --p1: #9887ef; --p2: #00a888; --p3: #e76624;
+    --muted-mark: #5d646e;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0e1116; --surface: #171b22; --ink: #eceef1; --ink-2: #a2a9b3; --ink-3: #747c87;
+  --rule: #2b313a; --grid: #232830; --query: #338ced; --key: #d28e05; --debit: #eb6263;
+  --query-wash: rgba(51, 140, 237, 0.22); --key-wash: rgba(210, 142, 5, 0.26);
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23;
+  --p1: #9887ef; --p2: #00a888; --p3: #e76624;
+  --muted-mark: #5d646e;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 400 17px/1.6 var(--body); font-optical-sizing: auto;
+}
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--query); outline-offset: 2px; border-radius: 2px; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+.prose { max-width: 66ch; }
+.prose p { margin: 0 0 1em; }
+.ui { font-family: var(--display); font-optical-sizing: auto; }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+/* masthead */
+.mast { padding: 44px 0 26px; border-bottom: 1px solid var(--ink); }
+.runline { font: 500 13px/1.4 var(--display); letter-spacing: 0.02em; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 22px; }
+.runline b { font-weight: 600; color: var(--ink); }
+.flag { border: 1px solid var(--ink); padding: 0 6px; font-weight: 600; color: var(--ink); }
+h1 {
+  font: 800 clamp(44px, 8.6vw, 112px)/0.95 var(--display); font-variation-settings: "wdth" 88;
+  letter-spacing: -0.015em; margin: 0 0 30px; text-wrap: balance;
+}
+h1 em { font-style: normal; text-decoration: underline; text-decoration-color: var(--debit); text-decoration-thickness: 0.07em; text-underline-offset: 0.09em; }
+.lede { font-size: 21px; line-height: 1.45; max-width: 56ch; margin: 0; color: var(--ink); }
+
+/* section heads */
+section { padding: 54px 0 8px; }
+.sec-head { display: grid; grid-template-columns: 1fr; gap: 6px; margin-bottom: 22px; border-top: 1px solid var(--rule); padding-top: 18px; }
+h2 { font: 700 clamp(26px, 3.4vw, 38px)/1.05 var(--display); font-variation-settings: "wdth" 86; letter-spacing: -0.02em; margin: 0; text-wrap: balance; }
+h3 { font: 600 15px/1.3 var(--display); margin: 0 0 6px; letter-spacing: 0.01em; }
+.note { font: 400 13px/1.45 var(--display); color: var(--ink-2); }
+.empty { font: 400 14px/1.5 var(--display); color: var(--ink-2); border: 1px dashed var(--rule); padding: 18px; background: transparent; }
+
+/* ledger (hero tool) */
+#ledger { padding-top: 26px; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; margin-bottom: 14px; }
+.controls .label, .tour .label { font: 600 12px/1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); margin-right: 8px; }
+.tour { margin-bottom: 16px; }
+.seg.stops button small { margin: 0 7px 0 0; }
+.tour-note { font: 400 16px/1.5 var(--body); color: var(--ink); max-width: 72ch; margin: 12px 0 0; padding-left: 12px; border-left: 3px solid var(--ink); }
+.tour-note small { display: block; font: 400 12px/1.4 var(--display); color: var(--ink-2); margin-top: 4px; }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 0; border: 1px solid var(--ink); }
+.seg button { background: transparent; border: 0; border-right: 1px solid var(--ink); padding: 6px 11px; font: 500 13px/1.2 var(--display); cursor: pointer; }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.seg button small { font: 400 11px/1 var(--mono); opacity: 0.75; margin-left: 6px; }
+.book { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0; border: 1px solid var(--ink); background: var(--surface); }
+.page-l { padding: 22px 24px 18px; border-right: 1px solid var(--ink); min-width: 0; }
+.page-r { padding: 22px 24px 18px; min-width: 0; }
+.colhead { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; font: 600 12px/1.2 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); border-bottom: 1px solid var(--rule); padding-bottom: 8px; margin-bottom: 14px; }
+.colhead .num { letter-spacing: 0; text-transform: none; font-weight: 500; }
+.passage { font: 400 18px/1.85 var(--body); white-space: pre-wrap; overflow-wrap: anywhere; }
+.tok { all: unset; cursor: pointer; white-space: pre-wrap; padding: 2px 0 1px; border-bottom: 3px solid transparent; border-radius: 1px; }
+.tok:hover { background: var(--query-wash); }
+.tok:focus-visible { outline: 2px solid var(--query); outline-offset: 1px; }
+.tok.later { color: var(--ink-3); }
+.tok.query { background: var(--query); color: #fff; box-shadow: 0 0 0 2px var(--query); }
+.tok.key { cursor: pointer; }
+.tok.key.picked { outline: 2px solid var(--ink); outline-offset: 0; }
+.tok.haskey { text-decoration: underline dotted var(--ink-3); text-underline-offset: 5px; }
+.keyline { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--rule); font: 400 12.5px/1.4 var(--display); color: var(--ink-2); }
+.swatch { display: inline-block; width: 22px; height: 12px; vertical-align: -1px; margin-right: 6px; }
+.swatch.q { background: var(--query); }
+.swatch.k { background: var(--key); }
+.swatch.n { background: transparent; border-bottom: 3px solid var(--ink); height: 10px; }
+
+.entry-title { font: 500 20px/1.3 var(--body); margin: 0 0 12px; }
+.entry-title .q, .chip.q { background: var(--query); color: #fff; padding: 1px 5px; white-space: pre-wrap; }
+.entry-title .k, .chip.k { background: var(--key); color: #14181f; padding: 1px 5px; white-space: pre-wrap; }
+.att { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--rule); margin-bottom: 10px; }
+.att > div { padding: 8px 0 9px; }
+.att > div + div { border-left: 1px solid var(--rule); padding-left: 14px; }
+.att .lab { font: 500 12px/1.2 var(--display); color: var(--ink-2); }
+.att .val { font: 600 26px/1.15 var(--display); letter-spacing: -0.01em; }
+.rows { list-style: none; margin: 0; padding: 0; }
+.row { display: grid; grid-template-columns: minmax(118px, auto) 1fr 64px; gap: 10px; align-items: center; padding: 5px 4px; border-bottom: 1px solid var(--grid); cursor: pointer; background: transparent; border-left: 0; border-right: 0; border-top: 0; width: 100%; text-align: left; }
+.row:hover, .row[aria-pressed="true"] { background: var(--paper); }
+.row .who { font: 500 13px/1.2 var(--mono); white-space: nowrap; }
+.row .who i { font-style: normal; color: var(--ink-3); padding: 0 3px; }
+.dotq, .dotk { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+.dotq { background: var(--query); } .dotk { background: var(--key); margin-left: 2px; }
+.track { position: relative; height: 12px; }
+.track::before { content: ""; position: absolute; left: 22%; top: -3px; bottom: -3px; width: 1px; background: var(--rule); }
+.bar { position: absolute; top: 2px; height: 8px; background: var(--ink); border-radius: 0 3px 3px 0; }
+.bar.neg { background: var(--debit); border-radius: 3px 0 0 3px; }
+.row .amt { font: 500 13px/1.2 var(--mono); text-align: right; font-variant-numeric: tabular-nums; }
+.row.other { cursor: default; }
+.row.other .who { font-family: var(--display); color: var(--ink-2); }
+.row.other .bar { background: var(--muted-mark); }
+.total { display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 8px 4px 0; margin-top: 2px; border-top: 3px double var(--ink); font: 600 14px/1.3 var(--display); }
+.total .num { font-weight: 600; }
+.total small { grid-column: 1 / -1; font: 400 12.5px/1.4 var(--display); color: var(--ink-2); }
+.drops { margin: 14px 0 0; padding: 10px 0 0; border-top: 1px solid var(--rule); font: 400 13.5px/1.5 var(--display); }
+.drops p { margin: 0 0 4px; }
+.drops b { font-weight: 600; }
+
+.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid var(--ink); border-top: 0; background: var(--surface); }
+.card { padding: 16px 24px 18px; min-width: 0; }
+.card + .card { border-left: 1px solid var(--ink); }
+.card h3 { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.card .meta { font: 400 12.5px/1.4 var(--display); color: var(--ink-2); margin: 0 0 8px; }
+.card .meta .t { font-family: var(--mono); background: var(--paper); padding: 0 4px; white-space: pre-wrap; color: var(--ink); }
+.ctx { list-style: none; margin: 0; padding: 0; }
+.ctx li { display: grid; grid-template-columns: 1fr 44px; gap: 8px; align-items: baseline; padding: 4px 0; border-top: 1px solid var(--grid); font: 400 14.5px/1.45 var(--body); }
+.ctx .t { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ctx mark { color: inherit; padding: 1px 0; }
+.card.q mark { background: var(--query-wash); box-shadow: inset 0 -2px 0 var(--query); }
+.card.k mark { background: var(--key-wash); box-shadow: inset 0 -2px 0 var(--key); }
+.ctx .a { font: 400 12px/1.2 var(--mono); color: var(--ink-2); text-align: right; }
+
+/* neuron browser: the same cards as the ledger, many at a time */
+.gal { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--ink); background: var(--surface); }
+.gal .card + .card { border-left: 0; }
+.gal .card:nth-child(even) { border-left: 1px solid var(--rule); }
+.gal .card:nth-child(n+3) { border-top: 1px solid var(--rule); }
+.gal-more { display: flex; gap: 14px; align-items: center; margin-top: 14px; }
+.gal-more .tbtn { padding: 6px 12px; font-size: 13px; border-color: var(--ink); }
+
+/* method */
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; border: 1px solid var(--ink); background: var(--surface); }
+.step { padding: 18px 20px 20px; min-width: 0; }
+.step + .step { border-left: 1px solid var(--ink); }
+.step .n { font: 600 12px/1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); }
+.step h3 { margin-top: 6px; font-size: 17px; }
+.step p { font-size: 15.5px; line-height: 1.5; margin: 10px 0 0; }
+.step svg { display: block; width: 100%; height: auto; margin-top: 10px; }
+.formula { font: 400 14px/1.5 var(--mono); background: var(--paper); padding: 8px 10px; margin: 10px 0 0; overflow-x: auto; white-space: nowrap; }
+
+/* figures */
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; border: 1px solid var(--ink); background: var(--surface); margin-bottom: 18px; }
+.tile { padding: 14px 20px 16px; min-width: 0; }
+.tile + .tile { border-left: 1px solid var(--ink); }
+.tile .lab { font: 500 13px/1.3 var(--display); color: var(--ink-2); }
+.tile .val { font: 700 40px/1.1 var(--display); letter-spacing: -0.02em; margin: 4px 0 2px; }
+.tile .sub { font: 400 13px/1.4 var(--display); color: var(--ink-2); }
+.figs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.fig { background: var(--surface); border: 1px solid var(--rule); padding: 16px 18px 12px; min-width: 0; position: relative; }
+.fig.wide { grid-column: 1 / -1; }
+.fig-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; margin-bottom: 4px; }
+.fig-head p { margin: 2px 0 0; }
+.tbtn { background: transparent; border: 1px solid var(--rule); padding: 3px 9px; font: 500 12px/1.3 var(--display); cursor: pointer; white-space: nowrap; }
+.tbtn[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font: 400 12.5px/1.4 var(--display); margin: 8px 0 2px; }
+.legend .key { display: inline-block; width: 16px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 6px; }
+.legend .box { display: inline-block; width: 10px; height: 10px; vertical-align: -1px; margin-right: 6px; border-radius: 2px; }
+.legend .ring { display: inline-block; width: 7px; height: 7px; vertical-align: -1px; margin-right: 6px; border-radius: 50%; border: 1.5px solid; }
+.legend .v { color: var(--ink-2); margin-left: 6px; font-family: var(--mono); font-size: 12px; }
+.plot { position: relative; }
+.plot svg { display: block; width: 100%; height: auto; overflow: visible; }
+.plot text { font-family: var(--display); fill: var(--ink-2); font-size: 11.5px; }
+.plot .tick { font-variant-numeric: tabular-nums; }
+.tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--paper); padding: 7px 10px; font: 400 12.5px/1.45 var(--display); min-width: 120px; z-index: 5; opacity: 0; transition: opacity 0.08s; }
+.tip.on { opacity: 1; }
+.tip .h { opacity: 0.75; margin-bottom: 2px; }
+.tip .r { display: flex; justify-content: space-between; gap: 14px; white-space: nowrap; }
+.tip .r b { font: 600 12.5px/1.45 var(--mono); }
+.tip .k { display: inline-block; width: 12px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 6px; }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font: 400 13.5px/1.4 var(--display); }
+th, td { text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { font-weight: 600; color: var(--ink-2); border-bottom: 1px solid var(--ink); }
+td.num, td { font-variant-numeric: tabular-nums; }
+tr.ref td { color: var(--ink-2); }
+
+.wire-grid { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 10px; }
+.wire-box { position: relative; border: 1px solid var(--rule); background: var(--surface); line-height: 0; }
+.wire-box canvas { width: 100%; aspect-ratio: 1; image-rendering: pixelated; display: block; cursor: crosshair; }
+.wire-mark { position: absolute; width: 11px; height: 11px; margin: -6px 0 0 -6px; border: 2px solid var(--debit); pointer-events: none; }
+.wire-axis { font: 400 12px/1.3 var(--display); color: var(--ink-2); margin-top: 6px; display: flex; justify-content: space-between; }
+.wire-read h3 { margin-bottom: 10px; }
+.wire-read .pair { font: 600 20px/1.2 var(--mono); margin: 0 0 4px; }
+.wire-read .big { font: 700 34px/1.1 var(--display); letter-spacing: -0.02em; }
+.wire-read dl { margin: 12px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; font: 400 13.5px/1.45 var(--display); }
+.wire-read dt { color: var(--ink-2); }
+.wire-read dd { margin: 0; }
+.wire-read .t { font-family: var(--mono); font-size: 12.5px; background: var(--paper); padding: 0 4px; white-space: pre-wrap; margin-right: 4px; }
+footer { margin-top: 60px; padding: 22px 0 60px; border-top: 1px solid var(--ink); font: 400 13px/1.5 var(--display); color: var(--ink-2); }
+footer a, .prose a { color: inherit; text-decoration-color: var(--ink-3); text-underline-offset: 3px; }
+footer code, .prose code { font: 400 0.88em var(--mono); background: var(--surface); padding: 0 4px; }
+
+@media (max-width: 860px) {
+  .book, .cards, .steps, .tiles, .figs, .wire-grid { grid-template-columns: minmax(0, 1fr); }
+  .tour .label { display: block; margin-bottom: 8px; }
+  .gal { grid-template-columns: minmax(0, 1fr); }
+  .gal .card:nth-child(even) { border-left: 0; }
+  .gal .card + .card { border-top: 1px solid var(--rule); }
+  .seg.stops { display: flex; flex-direction: column; }
+  .seg.stops button { border-right: 0; border-bottom: 1px solid var(--ink); text-align: left; }
+  .seg.stops button:last-child { border-bottom: 0; }
+  .page-l { border-right: 0; border-bottom: 1px solid var(--ink); }
+  .card + .card, .step + .step, .tile + .tile { border-left: 0; border-top: 1px solid var(--ink); }
+  .passage { font-size: 16.5px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="mast">
+  <p class="runline" id="runline"></p>
+  <h1>Attention, <em>itemized</em></h1>
+  <p class="lede">An attention head decides where to look by scoring every earlier word. Here one layer of Qwen3-1.7B has been rebuilt so that each score is a short list of entries, one per pair of neurons, and each neuron can be read on its own.</p>
+</header>
+
+<section id="ledger">
+  <div class="tour ui" id="tour">
+    <div><span class="label" id="lab-tour">Start with</span><span class="seg stops" id="stops" role="group" aria-labelledby="lab-tour"></span></div>
+    <p class="tour-note" id="tour-note" aria-live="polite"></p>
+  </div>
+  <div class="controls ui">
+    <div><span class="label" id="lab-head">Head</span><span class="seg" id="heads" role="group" aria-labelledby="lab-head"></span></div>
+    <div><span class="label" id="lab-pass">Passage</span><span class="seg" id="passages" role="group" aria-labelledby="lab-pass"></span></div>
+  </div>
+  <div class="book">
+    <div class="page-l">
+      <div class="colhead"><span>Pick the word that is looking</span><span class="num" id="where"></span></div>
+      <div class="passage" id="passage" aria-label="Passage. Choose a word to see where it attends."></div>
+      <div class="keyline">
+        <span><span class="swatch q"></span>the word looking (query)</span>
+        <span><span class="swatch k"></span>where it looks, darker for more attention (key)</span>
+        <span><span class="swatch n"></span>where the original model looks</span>
+      </div>
+    </div>
+    <div class="page-r" id="entry" aria-live="polite"></div>
+  </div>
+  <div class="cards" id="cards"></div>
+  <p class="note" id="ledger-note" style="margin-top:10px"></p>
+</section>
+
+<section id="method">
+  <div class="sec-head"><h2>What was changed in the model</h2></div>
+  <div class="steps">
+    <div class="step">
+      <span class="n">Before</span>
+      <h3>A query is one matrix product</h3>
+      <svg viewBox="0 0 300 120" role="img" aria-label="The residual stream is multiplied by one matrix to give a 128-number query.">
+        <rect x="6" y="40" width="74" height="40" fill="none" stroke="var(--ink)"/>
+        <text x="43" y="64" text-anchor="middle" font-family="var(--mono)" font-size="12" fill="var(--ink)">x · 2048</text>
+        <line x1="84" y1="60" x2="196" y2="60" stroke="var(--ink)"/><path d="M196 55l9 5-9 5z" fill="var(--ink)"/>
+        <text x="140" y="50" text-anchor="middle" font-family="var(--mono)" font-size="12" fill="var(--ink-2)">W</text>
+        <rect x="210" y="40" width="84" height="40" fill="var(--query-wash)" stroke="var(--query)"/>
+        <text x="252" y="64" text-anchor="middle" font-family="var(--mono)" font-size="12" fill="var(--ink)">q · 128</text>
+      </svg>
+      <p>Each head turns the current word into a query and every earlier word into a key, then scores them by a dot product. The 128 numbers in a query have no meaning one at a time: rotate queries and keys together and every score stays the same.</p>
+    </div>
+    <div class="step">
+      <span class="n">After</span>
+      <h3>A query is a few neurons added up</h3>
+      <svg viewBox="0 0 300 120" role="img" aria-label="The residual stream feeds 256 neurons, a few of which fire; their directions are added to give the query." id="dia-neurons"></svg>
+      <p>The matrix is replaced by 256 neurons per head. A cap keeps each neuron quiet on most words, so only a handful fire at once. Each firing neuron adds its own fixed direction to the query. Keys are built the same way.</p>
+      <div class="formula">z = ReLU(W x + b) &nbsp; q = Σ z<sub>a</sub> d<sub>a</sub></div>
+    </div>
+    <div class="step">
+      <span class="n">So</span>
+      <h3>A score is a list of pairs</h3>
+      <svg viewBox="0 0 300 120" role="img" aria-label="Firing query neurons above and firing key neurons below, joined by lines whose weight is each pair's contribution." id="dia-pairs"></svg>
+      <p>Multiply the two sums out and the score becomes one term for every pair of a firing query neuron and a firing key neuron. That list is the ledger above. How many lines it takes to carry most of a score is measured further down.</p>
+      <div class="formula">score = Σ<sub>a,b</sub> z<sub>a</sub> z′<sub>b</sub> ⟨d<sub>a</sub>, d′<sub>b</sub>⟩</div>
+    </div>
+  </div>
+</section>
+
+<section id="fidelity">
+  <div class="sec-head"><h2>Does it still behave like the original?</h2>
+    <div class="prose"><p id="fid-text"></p></div></div>
+  <div class="tiles" id="tiles"></div>
+  <div class="figs" id="fid-figs"></div>
+  <div class="fig wide" style="margin-top:18px"><div class="fig-head"><div><h3>Final numbers</h3><p class="note">Held-out text, 24 documents of 1,024 tokens. Lower KL is closer to the original model. Q / K: query / key neurons. Busiest: the highest firing rate of any one neuron. Twin: share of neurons whose closest match in the other seed has correlation above 0.7.</p></div></div><div class="tablewrap" id="fid-table"></div></div>
+</section>
+
+<section id="sparsity">
+  <div class="sec-head"><h2>How few entries does a score need?</h2>
+    <div class="prose"><p id="sp-text"></p></div></div>
+  <div class="figs" id="sp-figs"></div>
+</section>
+
+<section id="gallery">
+  <div class="sec-head"><h2>Read the neurons yourself</h2>
+    <div class="prose"><p id="gal-text"></p></div></div>
+  <div class="controls ui">
+    <div><span class="label" id="lab-gal">Neurons of</span><span class="seg" id="gal-heads" role="group" aria-labelledby="lab-gal"></span></div>
+    <div><span class="label" id="lab-ord">Order</span><span class="seg" id="gal-order" role="group" aria-labelledby="lab-ord"></span></div>
+  </div>
+  <div class="gal" id="gal-grid"></div>
+  <div class="ui gal-more"><button type="button" class="tbtn" id="gal-more"></button><span class="note" id="gal-count"></span></div>
+</section>
+
+<section id="cost">
+  <div class="sec-head"><h2>What it costs, and how far that can be cut</h2>
+    <div class="prose"><p id="cost-text"></p></div></div>
+  <div class="figs" id="cost-figs"></div>
+  <div class="fig wide" style="margin-top:18px"><div class="fig-head"><div><h3>Every variant</h3><p class="note">Each row is a design trained from the start. Same training budget and data for every row; seed 0 and 256 neurons per head unless the row says otherwise.</p></div></div><div class="tablewrap" id="cost-table"></div></div>
+</section>
+
+<section id="limits">
+  <div class="sec-head"><h2>What this does and does not show</h2></div>
+  <div class="prose" id="limits-text"></div>
+</section>
+
+<footer id="foot"></footer>
+</div>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
