@@ -108,7 +108,7 @@ def closer(manifest: dict) -> dict:
     (analysis/firing_rates.py), the trimmed checkpoint's evaluation, the seen-against-unseen checks
     (analysis/seen_vs_unseen.py) and the pair metrics (analysis/pair_metrics.py). ``best`` holds the same
     measurements for the best full run's checkpoint with every neuron trimmed to the cap. Whatever is missing is left out."""
-    res = {"firing": [], "trimmed": None, "seen": [], "pairs": [], "cards": [], "best": None}
+    res = {"firing": [], "trimmed": None, "seen": [], "pairs": [], "cards": [], "best": None, "fresh": None}
     cs = manifest.get("kl_cards")                                 # written by analysis/explorer_stats.py
     if cs and (ROOT / cs["path"]).exists():
         res["cards"] = [{"run": r["run"], "cards": r["cards"], "corpus_tokens": r["corpus_tokens"],
@@ -200,6 +200,67 @@ def closer(manifest: dict) -> dict:
             best["control"] = {"run": cv["run"], "unseen": {k: cv["unseen"][k] for k in keys},
                                "seen": [{k: g[k] for k in keys} for g in cv["seen"]]}
         res["best"] = best
+    res["fresh"] = fresh_text(manifest.get("kl_fresh"))
+    return res
+
+
+def fresh_text(entry: dict | None) -> dict | None:
+    """Each full run on three kinds of text (analysis/seen_vs_unseen.py --row-range on a cache twice the size of
+    the one the runs trained on): the held-out documents, cached sequences the run never read, and cached
+    sequences it trained on. ``reference`` is a run that read both halves equally often, so its ratio between
+    the halves is the difference between the two samples of text; dividing it out, group by group, leaves how
+    much lower a run scores on text it trained on (``memorised``). None when the files are not there."""
+    if not entry:
+        return None
+    keys = ("kl_attn_pattern", "kl_next_token")
+    load = lambda run, name: (json.loads((ROOT / run / name).read_text()) if (ROOT / run / name).exists() else None)
+    mean = lambda groups, k: sum(g[k] for g in groups) / len(groups)
+
+    def ratio(a, b, k):  # mean over groups of a/b on the same rows, and its standard error
+        r = [x[k] / y[k] for x, y in zip(a, b)]
+        m = sum(r) / len(r)
+        return m, (sum((v - m) ** 2 for v in r) / (len(r) - 1) / len(r)) ** 0.5
+
+    ref = entry["reference"]
+    ref_new, ref_old = load(ref["run"], "rows_new_half.json"), load(ref["run"], "rows_old_half.json")
+    if not (ref_new and ref_old):
+        return None
+    res = {"runs": [], "sequences": len(ref_new["groups"]) * ref_new["sequences_per_group"],
+           "heldout_docs": ref_new["sequences_per_group"]}
+    for e in entry["runs"]:
+        new, old = load(e["run"], "rows_new_half.json"), load(e["run"], "rows_old_half.json")
+        if not (new and old):
+            continue
+        rec = {"label": e["label"], "run": e["run"], "held_out": {k: new["unseen"][k] for k in keys},
+               "never_read": {k: mean(new["groups"], k) for k in keys},
+               "trained_on": {k: mean(old["groups"], k) for k in keys}, "memorised": {}, "memorised_se": {}}
+        for k in keys:
+            (mn, sn), (mo, so) = ratio(new["groups"], ref_new["groups"], k), ratio(old["groups"], ref_old["groups"], k)
+            rec["memorised"][k] = 1 - mo / mn
+            rec["memorised_se"][k] = (mo / mn) * ((sn / mn) ** 2 + (so / mo) ** 2) ** 0.5
+        for part in ("first", "later"):                           # the never-read rows split by place in the document
+            ev = load(e["run"], f"rows_new_half_{part}.json")
+            if ev:
+                rec[f"never_read_{part}"] = {k: mean(ev["groups"], k) for k in keys}
+        fr = load(e["run"], "rows_fresh.json")
+        if fr:
+            rec["fresh"] = {k: mean(fr["groups"], k) for k in keys}
+        res["runs"].append(rec)
+    both = {"label": ref["label"], "run": ref["run"], "held_out": {k: ref_new["unseen"][k] for k in keys},
+            "second_half": {k: mean(ref_new["groups"], k) for k in keys},
+            "first_half": {k: mean(ref_old["groups"], k) for k in keys}}
+    fr = load(ref["run"], "rows_fresh.json")
+    if fr:
+        both["fresh"] = {k: mean(fr["groups"], k) for k in keys}
+        same = next((r for r in res["runs"] if r["run"] == entry["runs"][-1]["run"]), None)
+        other = load(entry["runs"][-1]["run"], "rows_fresh.json")
+        if same and other:                                        # the same design on the smaller cache, same fresh rows
+            both["fresh_change"], both["fresh_change_se"] = {}, {}
+            for k in keys:
+                m, se = ratio(fr["groups"], other["groups"], k)
+                both["fresh_change"][k], both["fresh_change_se"][k] = m - 1, se
+            both["held_out_change"] = {k: both["held_out"][k] / same["held_out"][k] - 1 for k in keys}
+    res["both_halves"] = both
     return res
 
 

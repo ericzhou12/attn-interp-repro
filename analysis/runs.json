@@ -498,5 +498,31 @@
   },
   "kl_cards": {
     "path": "runs/explorer_stats_kl_100M.json"
+  },
+  "kl_fresh": {
+    "note": "analysis/seen_vs_unseen.py on the 32M-token cache, in each run's folder: rows_new_half.json (rows the 16M-cache runs never read), rows_old_half.json (rows they trained on), rows_fresh.json (sequences from after the cache's end), rows_new_half_first.json and rows_new_half_later.json (the never-read rows split into document openings and later chunks)",
+    "reference": {
+      "label": "second pass + cap controller, trained on the 32M-token cache",
+      "run": "runs/kl_100M/lat_capctl_32M",
+      "trimmed": "runs/kl_100M/lat_capctl_32M/trimmed_eval.json"
+    },
+    "runs": [
+      {
+        "label": "plain method",
+        "run": "runs/Qwen3-1.7B_L12_cap0.07_seed0"
+      },
+      {
+        "label": "inputs standardised",
+        "run": "runs/kl_100M/pin_qk"
+      },
+      {
+        "label": "matched control",
+        "run": "runs/kl_100M/pin_qk_lr1.2e-3"
+      },
+      {
+        "label": "second pass + cap controller",
+        "run": "runs/kl_100M/lat_capctl"
+      }
+    ]
   }
 }

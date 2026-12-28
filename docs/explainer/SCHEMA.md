@@ -188,7 +188,7 @@ The page draws one stacked bar per side from `inherited.same_partner`, `inherite
 ## `closer` (optional)
 
 Extra measurements for the same section, read by `analysis/build_explainer.py` from the files named
-under `kl_firing`, `kl_trimmed`, `kl_seen`, `kl_pairs`, `kl_cards` and `kl_best` in `analysis/runs.json`. Whatever is missing is left out.
+under `kl_firing`, `kl_trimmed`, `kl_seen`, `kl_pairs`, `kl_cards`, `kl_best` and `kl_fresh` in `analysis/runs.json`. Whatever is missing is left out.
 
 ```
 "closer": {
@@ -249,6 +249,25 @@ under `kl_firing`, `kl_trimmed`, `kl_seen`, `kl_pairs`, `kl_cards` and `kl_best`
     "control": {                    // the `control` run of kl_full, trimmed to the cap the same way (optional)
       "run": "runs/...", "unseen": { "kl_attn_pattern": 0.191, "kl_next_token": 0.0066 },
       "seen": [ { "kl_attn_pattern": 0.176, "kl_next_token": 0.0050 } ] }
+  },
+  "fresh": {                        // analysis/seen_vs_unseen.py --row-range / --fresh on a cache twice the size (or null)
+    "sequences": 192, "heldout_docs": 24,     // sequences per kind of text; documents in the held-out set
+    "runs": [                       // the full runs trained on the smaller cache, in the order of kl_fresh.runs
+      { "label": "plain method", "run": "runs/...",
+        "held_out":   { "kl_attn_pattern": 0.253, "kl_next_token": 0.0088 },   // the held-out documents
+        "never_read": { "kl_attn_pattern": 0.250, "kl_next_token": 0.0082 },   // cached sequences the run never read
+        "trained_on": { "kl_attn_pattern": 0.242, "kl_next_token": 0.0076 },   // cached sequences it trained on
+        "memorised":  { "kl_attn_pattern": 0.017, "kl_next_token": 0.043 },    // how much lower on trained-on text,
+        "memorised_se": { },                                                    // with the text difference divided out
+        "never_read_first": { }, "never_read_later": { },   // never-read rows that open a document / that do not (optional)
+        "fresh": { } }                                      // sequences from after the cache's end (optional)
+    ],
+    "both_halves": {                // the reference: the same design as the last run, trained on the whole larger cache
+      "label": "...", "run": "runs/...",
+      "held_out": { }, "first_half": { }, "second_half": { },   // it read both halves equally often
+      "fresh": { },                                             // sequences neither run read
+      "fresh_change": { "kl_attn_pattern": -0.006, "kl_next_token": 0.001 },   // against the last run, same fresh rows
+      "fresh_change_se": { }, "held_out_change": { } }
   }
 }
 ```

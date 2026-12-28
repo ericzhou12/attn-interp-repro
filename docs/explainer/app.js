@@ -850,6 +850,10 @@
     // the best full run (a changed design) and, once it has finished, its matched control at the same learning rate
     const arch = full.find((r) => r.family === 'architecture'), ctl = full.find((r) => r.family === 'control');
     const B = arch && CL.best && CL.best.run === arch.path ? CL.best : null;
+    // each run on text it never read and on text it trained on, from a cache twice the size (closer.fresh)
+    const FR = CL.fresh || null, frOf = (path) => (FR ? FR.runs.find((r) => r.run === path) : null);
+    const frP = frOf(plain.path), frS = frOf(std.path), frB = B ? frOf(B.run) : null, frC = B && B.control ? frOf(B.control.run) : null;
+    const mem = (r) => pct(r.memorised.kl_attn_pattern, 1) + ' and ' + pct(r.memorised.kl_next_token, 1);
     const ep = last(plain.evals), es = last(std.evals), cap = std.args.rate_cap, post = postFor(cap);
     const act = (r) => { const e = last(r.evals); return (e.q_neurons_active_per_token + e.k_neurons_active_per_token) / 2; };
     const lower = (a, b) => pct(1 - a / b, 0);
@@ -973,6 +977,26 @@
             .concat(ecT ? [['the matched run, trained with no second pass', klf(ecT.kl_attn_pattern), sig(act(ctl), 3)]] : []) });
     }
 
+    // the best run on three kinds of text: what its distance from "training text" is made of
+    if (frB) {
+      const kinds = [
+        { axis: 'held-out', label: 'the ' + FR.heldout_docs + ' held-out documents', v: (r) => r.held_out },
+        { axis: 'never read', label: FR.sequences + ' sequences it never read', v: (r) => r.never_read },
+        { axis: 'trained on', label: FR.sequences + ' sequences it trained on', v: (r) => r.trained_on }];
+      const up = (a, b) => pct(a.kl_next_token / b.kl_next_token - 1, 0);
+      figure(figs, { title: 'The held-out documents are a hard sample',
+        note: 'Next-token KL of the best run on three kinds of text. A cache twice the size gave text cut like its training text that it never read. The held-out documents are '
+          + up(frB.held_out, frB.never_read) + ' above that text, and the text it trained on is ' + pct(frB.memorised.kl_next_token, 0)
+          + ' below it once the difference between the two samples is taken out. So most of the distance between held-out and training text is the held-out sample, not memory. '
+          + 'Every run shows the same pattern (table view), so comparisons between runs are unaffected.',
+        }, (plot, W) => columnChart(plot, W, { bars: kinds.map((k) => ({ label: k.label, axis: k.axis, value: k.v(frB).kl_next_token, color: ARCH,
+          tip: [{ name: 'next-token KL', value: klf(k.v(frB).kl_next_token) }, { name: 'attention-pattern KL', value: klf(k.v(frB).kl_attn_pattern) }] })),
+          values: true, yFmt: (v) => klf(v), yLabel: 'next-token KL (nats)', headroom: 1.18, height: 250,
+          aria: 'Next-token KL of the best run on held-out documents, on text it never read and on text it trained on' }),
+        { cols: ['run (next-token KL)'].concat(kinds.map((k) => k.label.replace('it ', ''))).concat(['lower on trained-on text, text difference taken out']),
+          rows: FR.runs.map((r) => [r.label].concat(kinds.map((k) => klf(k.v(r).kl_next_token))).concat([pct(r.memorised.kl_next_token, 1)])) });
+    }
+
     // every short screen placed by how many neurons fire: the plain method at several caps is the yardstick
     const screens = (D.runs.kl_screens || []).filter(runDone);
     const caps = screens.filter((r) => r.family === 'caps').sort((a, b) => act(a) - act(b));
@@ -1058,7 +1082,26 @@
 
     const items = ['What this does not show: that the post\u2019s recipe gives the post\u2019s numbers in this code. Its version of the step, keys only, has had a short run here and no full-length one, and its optimizer has not been tried in the post\u2019s form.'];
     const sp = (CL.seen || []).find((s) => s.run === plain.path), ss = (CL.seen || []).find((s) => s.run === std.path);
-    if (sp && ss) {
+    if (FR && frP && frS) {
+      const BH = FR.both_halves, ch = BH && BH.fresh_change ? BH.fresh_change : null, se = ch ? BH.fresh_change_se.kl_next_token : 0;
+      items.push('Re-reading the training text is not what holds these runs back.'
+        + (std.cache ? ' Training reads the same ' + tokCount(std.cache.unique_tokens) + ' tokens ' + sig(std.cache.epochs, 3) + ' times.' : '')
+        + ' A cache twice the size holds text that these runs never read, cut the same way as the text they trained on. Compared on ' + FR.sequences
+        + ' sequences of each, with the difference between the two samples taken out, the plain run scores ' + mem(frP) + ' lower on text it trained on, and the standardised run ' + mem(frS)
+        + (frB ? ' (the best run: ' + mem(frB) + ')' : '') + '. So the runs do remember a little of what they re-read.'
+        + (ch ? ' It does not cost them on new text: the best design trained on the larger cache, where each token is read half as often, is ' + pct(-ch.kl_attn_pattern, 1)
+          + ' better on attention-pattern KL and ' + (Math.abs(ch.kl_next_token) < 2 * se ? 'no better' : pct(-ch.kl_next_token, 1) + ' better') + ' on next-token KL, on ' + FR.sequences
+          + ' fresh sequences that neither run read.' : ''));
+      if (frB) {
+        const drop = (a, b, k) => pct(1 - a[k] / b[k], 0);
+        items.push('The ' + FR.heldout_docs + ' held-out documents behind the KL numbers on this page are a hard sample. On ' + FR.sequences + ' sequences it never read, the best run scores '
+          + klf(frB.never_read.kl_attn_pattern) + ' and ' + klf(frB.never_read.kl_next_token) + '; on the held-out documents ' + klf(frB.held_out.kl_attn_pattern) + ' and ' + klf(frB.held_out.kl_next_token)
+          + '. Every run is worse on them, so the order of the runs is the same either way: the best run is ' + drop(frB.never_read, frP.never_read, 'kl_attn_pattern') + ' and ' + drop(frB.never_read, frP.never_read, 'kl_next_token')
+          + ' below the plain one on the larger sample, and ' + drop(frB.held_out, frP.held_out, 'kl_attn_pattern') + ' and ' + drop(frB.held_out, frP.held_out, 'kl_next_token') + ' on the held-out documents.'
+          + (frB.never_read_first && frB.never_read_later ? ' It is not that held-out documents are all openings of documents: on never-read text the best run scores ' + klf(frB.never_read_first.kl_next_token)
+            + ' on openings and ' + klf(frB.never_read_later.kl_next_token) + ' on later parts (next-token KL).' : ''));
+      }
+    } else if (sp && ss) {
       const gapOf = (s, k) => pct(1 - s.seen.reduce((a, g) => a + g[k], 0) / s.seen.length / s.unseen[k], 0);
       items.push('The standardised run fits its training text a little more closely than the plain one. On text it trained on, its two KLs are ' + gapOf(ss, 'kl_attn_pattern') + ' and ' + gapOf(ss, 'kl_next_token')
         + ' lower than on held-out text; for the plain run those are ' + gapOf(sp, 'kl_attn_pattern') + ' and ' + gapOf(sp, 'kl_next_token') + '.'
@@ -1084,7 +1127,8 @@
         + ' pairs for 80% of its positive credit (' + sig(ps.pairs_for_80pct, 3) + ' with standardising alone) and credits cancel more (' + B.pairs.cancellation.toFixed(2) + ' against ' + ps.cancellation.toFixed(2) + ').'
         + (B.cards && cs ? ' Its neurons are about as token-specific as the others by the same crude measure (most common token: ' + pct(B.cards.top_token_share_median, 1) + ' of the strongest firings; one-word neurons: '
           + pct(B.cards.one_word_share, 1) + '), but the 40 largest pairs carry only ' + pct(B.cards.top40_pair_share, 0) + ' of a typical score\u2019s positive credit.' : '')
-        + (B.seen && B.seen.length ? ' On text it trained on, its two KLs are ' + gap('kl_attn_pattern') + ' and ' + gap('kl_next_token') + ' lower than on held-out text, the widest such gap of the three runs on next-token KL.' : '')
+        + (frB && frC ? ' It remembers its training text about as much as the matched run without a second pass: ' + mem(frB) + ' lower on text it trained on, against ' + mem(frC) + '.'
+          : B.seen && B.seen.length ? ' On text it trained on, its two KLs are ' + gap('kl_attn_pattern') + ' and ' + gap('kl_next_token') + ' lower than on held-out text.' : '')
         + ' A neuron is also harder to explain: whether it fires now depends on which of the other ' + (perHead - 1) + ' neurons of its head fired first, not on one reading of the word alone. Whether these neurons still mean one thing each has not been checked beyond a handful of cards.'
         + (B.firing ? ' As trained, ' + pct(B.firing.query.over_cap, 0) + ' of its query neurons and ' + pct(B.firing.key.over_cap, 0) + ' of its key neurons fire slightly over the cap (the largest at '
           + pct(Math.max(B.firing.query.max, B.firing.key.max), 1) + '), which is why its numbers are quoted after trimming.' : ''));
