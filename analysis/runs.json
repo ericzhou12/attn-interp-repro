@@ -241,5 +241,177 @@
         }
       ]
     }
+  ],
+  "kl_full": [
+    {
+      "label": "plain method",
+      "path": "runs/Qwen3-1.7B_L12_cap0.07_seed0",
+      "family": "plain"
+    },
+    {
+      "label": "inputs standardised",
+      "path": "runs/kl_100M/pin_qk",
+      "family": "standardised"
+    }
+  ],
+  "kl_screens": [
+    {
+      "label": "5% cap",
+      "path": "runs/cost_r5/n256_cap5",
+      "family": "caps"
+    },
+    {
+      "label": "7% cap",
+      "path": "runs/cost_r1/n256",
+      "family": "caps",
+      "note": "the plain method: every other run changes one or two things from this one"
+    },
+    {
+      "label": "10% cap",
+      "path": "runs/cost_r5/n256_cap10",
+      "family": "caps"
+    },
+    {
+      "label": "14% cap",
+      "path": "runs/cost_r4/n256_cap14",
+      "family": "caps"
+    },
+    {
+      "label": "both sides standardised",
+      "path": "runs/kl_r2/pin_qk",
+      "family": "standardised"
+    },
+    {
+      "label": "keys standardised only",
+      "path": "runs/kl_r2/pin_k",
+      "family": "standardised",
+      "note": "the post's version"
+    },
+    {
+      "label": "standardised, no-shrinkage activation",
+      "path": "runs/kl_r2/pin_qk_jump",
+      "family": "standardised"
+    },
+    {
+      "label": "standardised, constant vector",
+      "path": "runs/kl_r3/pin_qk_obias",
+      "family": "standardised"
+    },
+    {
+      "label": "standardised, twice the learning rate",
+      "path": "runs/kl_r3/pin_qk_lr1.2e-3",
+      "family": "standardised"
+    },
+    {
+      "label": "standardised, half the learning rate",
+      "path": "runs/kl_r3/pin_qk_lr3e-4",
+      "family": "standardised"
+    },
+    {
+      "label": "standardised, batch 2, twice the rate",
+      "path": "runs/kl_r3/pin_qk_b2_lr1.2e-3",
+      "family": "standardised"
+    },
+    {
+      "label": "standardised, output term 3x",
+      "path": "runs/kl_r3/pin_qk_wout3",
+      "family": "standardised"
+    },
+    {
+      "label": "standardised, Muon",
+      "path": "runs/kl_r3/pin_qk_muon_6e-3",
+      "family": "standardised"
+    },
+    {
+      "label": "constant vector",
+      "path": "runs/kl_r3/obias",
+      "family": "settings"
+    },
+    {
+      "label": "batch 4",
+      "path": "runs/kl_r1/b4",
+      "family": "settings"
+    },
+    {
+      "label": "batch 2",
+      "path": "runs/sens_r1/batch2",
+      "family": "settings"
+    },
+    {
+      "label": "batch 2, twice the learning rate",
+      "path": "runs/kl_r1/b2_lr1.2e-3",
+      "family": "settings"
+    },
+    {
+      "label": "batch 2, half the learning rate",
+      "path": "runs/kl_r1/b2_lr3e-4",
+      "family": "settings"
+    },
+    {
+      "label": "batch 1",
+      "path": "runs/kl_r1/b1",
+      "family": "settings"
+    },
+    {
+      "label": "output term 0.3x",
+      "path": "runs/kl_r1/wout0.3",
+      "family": "settings"
+    },
+    {
+      "label": "output term 3x",
+      "path": "runs/kl_r1/wout3",
+      "family": "settings"
+    },
+    {
+      "label": "output term 10x",
+      "path": "runs/kl_r2/wout10",
+      "family": "settings"
+    },
+    {
+      "label": "batch 2, twice the rate, output term 3x",
+      "path": "runs/kl_r2/b2_lr1.2e-3_wout3",
+      "family": "settings"
+    },
+    {
+      "label": "Muon, rate 2e-3",
+      "path": "runs/kl_r2/muon_2e-3",
+      "family": "settings"
+    },
+    {
+      "label": "Muon, rate 6e-3",
+      "path": "runs/kl_r2/muon_6e-3",
+      "family": "settings"
+    },
+    {
+      "label": "Muon, rate 2e-2",
+      "path": "runs/kl_r2/muon_2e-2",
+      "family": "settings"
+    },
+    {
+      "label": "weights held at their starting size",
+      "path": "runs/kl_r2/fixnorm",
+      "family": "settings"
+    }
+  ],
+  "kl_firing": {
+    "path": "runs/firing_rates_kl_100M.json",
+    "labels": {
+      "runs/Qwen3-1.7B_L12_cap0.07_seed0": "plain method",
+      "runs/kl_100M/pin_qk": "inputs standardised"
+    }
+  },
+  "kl_trimmed": {
+    "label": "inputs standardised, every neuron trimmed to the cap",
+    "path": "runs/kl_100M/pin_qk_trimmed_eval.json"
+  },
+  "kl_seen": [
+    {
+      "label": "plain method",
+      "path": "runs/seen_vs_unseen_seed0.json"
+    },
+    {
+      "label": "inputs standardised",
+      "path": "runs/seen_vs_unseen_kl_100M_pin_qk.json"
+    }
   ]
 }

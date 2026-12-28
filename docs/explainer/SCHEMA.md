@@ -164,9 +164,9 @@ The page draws one stacked bar per side from `inherited.same_partner`, `inherite
 
 ## `runs` (from `analysis/runs.json`)
 
-`runs: {reproduction: [...], cost: [...], cost_full: [...]}`. Each entry of `analysis/runs.json` is
-`{label, path, note?, repeat_of?, log?}` and becomes one record:
-`{label, path, note, repeat_of, toy, param_budget, args, evals, parts?, trainable?, cache?, train?, cooldown_from?}`.
+`runs: {reproduction: [...], cost: [...], cost_full: [...], kl_full: [...], kl_screens: [...]}`. Each entry of
+`analysis/runs.json` is `{label, path, note?, repeat_of?, log?, family?}` and becomes one record:
+`{label, path, note, repeat_of, family, toy, param_budget, args, evals, parts?, trainable?, cache?, train?, cooldown_from?}`.
 
 - `evals`: one row per held-out check (`train_tokens`, both KLs, neurons active per token, busiest
   neuron's firing rate, dead fraction, each for query and key). The last row is the run's result. A
@@ -175,7 +175,39 @@ The page draws one stacked bar per side from `inherited.same_partner`, `inherite
 - `repeat_of`: the label of the design this run repeats with another seed (drawn as a ring).
 - `cost`: short screens of different designs. `cost_full`: the full design first, then cheaper
   designs trained for the same full budget; the page compares the first two.
+- `kl_full` and `kl_screens` feed the section "Can it get closer to the original?". `kl_full` is the
+  pair of full-length runs it compares, `family` `plain` and `standardised`. `kl_screens` are short runs
+  with `family` `caps` (the plain method at several firing caps, the line the others are judged
+  against), `standardised` or `settings`. A screen that has not reached `args.tokens` is left off.
 - `log` (in `runs.json`): the run's saved training log. When it is there, `train` holds the losses on
   the training batches averaged over 5M-token windows (`tokens` is the middle of the window, `n` the
   number of logged steps, then `attn_kl`, `out`, `rate_pen`), read by `analysis/trainlog.py`, and
   `cooldown_from` is the token count at which the learning rate starts to fall.
+
+## `closer` (optional)
+
+Extra measurements for the same section, read by `analysis/build_explainer.py` from the files named
+under `kl_firing`, `kl_trimmed` and `kl_seen` in `analysis/runs.json`. Whatever is missing is left out.
+
+```
+"closer": {
+  "firing": [                       // one per full run, from analysis/firing_rates.py
+    { "label": "plain method", "run": "runs/...", "rate_cap": 0.07,
+      "sequences": 200, "unseen": false,      // false: the run trained on the counted text
+      "bin_width_of_cap": 0.05,               // histogram bins are this share of the cap wide
+      "query": { "firing": 13.0,              // neurons firing per token
+                 "median": 0.051, "max": 0.066, "over_cap": 0.0,   // per-neuron firing rates
+                 "counts": [0, 2, 14],        // neurons per bin; the last bin holds everything above
+                 "batch_sd": 0.0088,          // how far one neuron's rate moves between batches
+                 "batch_sd_restandardised": 0.0026 },   // the same with inputs standardised per batch
+      "key": { } }
+  ],
+  "trimmed": { "label": "...", "run": "runs/...", "kl_attn_pattern": 0.196, "kl_next_token": 0.0068 },
+                                    // held-out result with every neuron lowered to the cap
+  "seen": [                         // from analysis/seen_vs_unseen.py
+    { "label": "plain method", "run": "runs/...", "sequences_per_group": 24,
+      "unseen": { "kl_attn_pattern": 0.253, "kl_next_token": 0.0088 },
+      "seen": [ { "kl_attn_pattern": 0.237, "kl_next_token": 0.0069 } ] }   // one per training group
+  ]
+}
+```

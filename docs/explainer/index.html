@@ -327,6 +327,14 @@ footer code, .prose code { font: 400 0.88em var(--mono); background: var(--surfa
   <div class="fig wide" style="margin-top:18px"><div class="fig-head"><div><h3>Final numbers</h3><p class="note">Held-out text, 24 documents of 1,024 tokens. Lower KL is closer to the original model. Q / K: query / key neurons. Busiest: the highest firing rate of any one neuron. Twin: share of neurons whose closest match in the other seed has correlation above 0.7.</p></div></div><div class="tablewrap" id="fid-table"></div></div>
 </section>
 
+<section id="closer">
+  <div class="sec-head"><h2>Can it get closer to the original?</h2>
+    <div class="prose"><p id="cl-text"></p></div></div>
+  <div class="tiles" id="cl-tiles"></div>
+  <div class="figs" id="cl-figs"></div>
+  <div class="prose" id="cl-open" style="margin-top:18px"></div>
+</section>
+
 <section id="sparsity">
   <div class="sec-head"><h2>How few entries does a score need?</h2>
     <div class="prose"><p id="sp-text"></p></div></div>

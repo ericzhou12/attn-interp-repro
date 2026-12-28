@@ -29,7 +29,7 @@ EVAL_KEYS = ["train_tokens", "kl_attn_pattern", "kl_next_token", "attn_output_nm
              "k_neurons_active_per_token", "q_firing_rate_max", "k_firing_rate_max", "q_dead_fraction",
              "k_dead_fraction"]
 ARG_KEYS = ["model", "layer", "rate_cap", "seed", "tokens", "lr", "batch", "seq_len", "neurons_per_head", "enc_rank",
-            "variant"]
+            "variant", "pin", "act", "opt", "w_out", "out_bias"]
 
 
 def run_record(entry: dict) -> dict | None:
@@ -42,6 +42,7 @@ def run_record(entry: dict) -> dict | None:
            "repeat_of": entry.get("repeat_of"),   # label of the design this run repeats with another seed
            "stopped": entry.get("stopped"),       # why a run ended short of its token budget, if it did
            "control": bool(entry.get("control")),  # a run made to test a reading, not a design on offer
+           "family": entry.get("family"),          # which group of the "closer" section's screens a run belongs to
            "toy": Path(args["model"]).expanduser().exists(), "param_budget": res.get("param_budget"),
            "args": {k: args[k] for k in ARG_KEYS if k in args},
            "evals": [{k: e[k] for k in EVAL_KEYS if k in e} for e in res["evals"]]}
@@ -102,10 +103,42 @@ def load_tour(explorer: dict | None) -> dict | None:
     return {"caveat": tour["caveat"], "stops": stops} if stops else None
 
 
+def closer(manifest: dict) -> dict:
+    """What the "closer" section needs besides run records: per-neuron firing rates of the two full runs
+    (analysis/firing_rates.py), the trimmed checkpoint's evaluation and the seen-against-unseen checks
+    (analysis/seen_vs_unseen.py). Whatever is missing is left out."""
+    res = {"firing": [], "trimmed": None, "seen": []}
+    fr = manifest.get("kl_firing")
+    if fr and (ROOT / fr["path"]).exists():
+        for run in json.loads((ROOT / fr["path"]).read_text()):
+            if run["run"] not in fr["labels"]:
+                continue
+            side = lambda s: {"firing": s["neurons_firing_per_token"], "median": s["rate_median"], "max": s["rate_max"],
+                              "over_cap": s["share_over_cap"], "counts": s["histogram"]["counts"],
+                              "batch_sd": s.get("batch_noise", {}).get("as_saved", {}).get("sd_median"),
+                              "batch_sd_restandardised": s.get("batch_noise", {}).get("restandardised", {}).get("sd_median")}
+            res["firing"].append({"label": fr["labels"][run["run"]], "run": run["run"], "rate_cap": run["rate_cap"],
+                                  "sequences": run["sequences"], "unseen": run["unseen"],
+                                  "bin_width_of_cap": run["qn"]["histogram"]["bin_width_of_cap"],
+                                  "query": side(run["qn"]), "key": side(run["kn"])})
+        res["firing"].sort(key=lambda r: list(fr["labels"]).index(r["run"]))
+    tr = manifest.get("kl_trimmed")
+    if tr and (ROOT / tr["path"]).exists():
+        ev = json.loads((ROOT / tr["path"]).read_text())
+        res["trimmed"] = {"label": tr["label"], "run": ev["run"], **{k: ev["unseen"][k] for k in ("kl_attn_pattern", "kl_next_token")}}
+    for entry in manifest.get("kl_seen", []):
+        if (ROOT / entry["path"]).exists():
+            ev = json.loads((ROOT / entry["path"]).read_text())
+            keys = ("kl_attn_pattern", "kl_next_token")
+            res["seen"].append({"label": entry["label"], "run": ev["run"], "sequences_per_group": ev["sequences_per_group"],
+                                "unseen": {k: ev["unseen"][k] for k in keys}, "seen": [{k: g[k] for k in keys} for g in ev["seen"]]})
+    return res
+
+
 def main() -> None:
     manifest = json.loads((ROOT / "analysis" / "runs.json").read_text())
     runs = {}
-    for group in ("reproduction", "cost", "cost_full"):
+    for group in ("reproduction", "cost", "cost_full", "kl_full", "kl_screens"):
         runs[group] = [r for r in (run_record(e) for e in manifest.get(group, [])) if r]
     stability = []
     for entry in manifest.get("stability", []):
@@ -140,6 +173,7 @@ def main() -> None:
         if len(stages) == len(rh["stages"]):   # a set that is only half computed is left out
             data["reader_health"].append({"design": rh["design"], "title": rh["title"], "caption": rh["caption"],
                                           "stages": stages})
+    data["closer"] = closer(manifest)
     out.write_text("window.QKN = " + json.dumps(data, separators=(",", ":")) + ";\n")
     n = {g: len(v) for g, v in runs.items()}
     print(f"wrote {out.relative_to(ROOT)} ({out.stat().st_size / 1e3:.0f} kB): runs {n}, "
