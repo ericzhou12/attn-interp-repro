@@ -107,7 +107,14 @@ def closer(manifest: dict) -> dict:
     """What the "closer" section needs besides run records: per-neuron firing rates of the two full runs
     (analysis/firing_rates.py), the trimmed checkpoint's evaluation, the seen-against-unseen checks
     (analysis/seen_vs_unseen.py) and the pair metrics (analysis/pair_metrics.py). Whatever is missing is left out."""
-    res = {"firing": [], "trimmed": None, "seen": [], "pairs": []}
+    res = {"firing": [], "trimmed": None, "seen": [], "pairs": [], "cards": []}
+    cs = manifest.get("kl_cards")                                 # written by analysis/explorer_stats.py
+    if cs and (ROOT / cs["path"]).exists():
+        res["cards"] = [{"run": r["run"], "cards": r["cards"], "corpus_tokens": r["corpus_tokens"],
+                         "top_token_share_median": r["top_token_share"]["median"],
+                         "one_word_share": r["top_token_share"]["above_half"],
+                         "top40_pair_share": r["top40_pair_share_median"]}
+                        for r in json.loads((ROOT / cs["path"]).read_text())["runs"]]
     pm = manifest.get("kl_pairs")                                 # written by analysis/pair_metrics.py
     if pm and (ROOT / pm["path"]).exists():
         doc = json.loads((ROOT / pm["path"]).read_text())

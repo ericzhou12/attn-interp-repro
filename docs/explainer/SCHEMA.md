@@ -187,7 +187,7 @@ The page draws one stacked bar per side from `inherited.same_partner`, `inherite
 ## `closer` (optional)
 
 Extra measurements for the same section, read by `analysis/build_explainer.py` from the files named
-under `kl_firing`, `kl_trimmed`, `kl_seen` and `kl_pairs` in `analysis/runs.json`. Whatever is missing is left out.
+under `kl_firing`, `kl_trimmed`, `kl_seen`, `kl_pairs` and `kl_cards` in `analysis/runs.json`. Whatever is missing is left out.
 
 ```
 "closer": {
@@ -212,6 +212,12 @@ under `kl_firing`, `kl_trimmed`, `kl_seen` and `kl_pairs` in `analysis/runs.json
   "pairs": [                        // from analysis/pair_metrics.py, medians over the strong links
     { "run": "runs/...", "strong_links": 31563, "cancellation": 1.46, "pairs_for_80pct": 240,
       "active_query": 16, "active_key": 23 }
+  ],
+  "cards": [                        // from analysis/explorer_stats.py, one per run's explorer export
+    { "run": "runs/...", "cards": 1229, "corpus_tokens": 1000448,
+      "top_token_share_median": 0.07,   // median over cards: share of the 200 strongest firings on one token
+      "one_word_share": 0.035,          // share of cards where that is above one half
+      "top40_pair_share": 0.69 }        // median share of a score's positive credit on its 40 largest pairs
   ]
 }
 ```

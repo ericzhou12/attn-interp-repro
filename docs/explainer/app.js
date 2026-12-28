@@ -977,7 +977,14 @@
       items.splice(0, 0, 'What it costs: longer ledgers. More neurons fire under the same cap, so each attention score is a sum over more pairs. On the ' + pp.strong_links.toLocaleString('en-US')
         + ' strong links of the held-out text, the pairs needed for 80% of a link\u2019s positive credit go from ' + sig(pp.pairs_for_80pct, 3) + ' to ' + sig(ps.pairs_for_80pct, 3)
         + ' (median), and credits cancel a little more (' + pp.cancellation.toFixed(2) + ' to ' + ps.cancellation.toFixed(2) + ', where 1 means none).'
-        + ' The ledger and the neuron cards on this page are still those of the plain run; nobody has read the standardised run\u2019s neurons yet.');
+        + ' The ledger and the neuron cards on this page are still those of the plain run.');
+    }
+    const cp = (CL.cards || []).find((x) => x.run === plain.path), cs = (CL.cards || []).find((x) => x.run === std.path);
+    if (cp && cs) {
+      items.splice(pp && ps ? 1 : 0, 0, 'The neurons themselves look about as specific as before, by one crude measure. For half of the neurons that matter in the sampled scores, the single most common token accounts for under '
+        + pct(cs.top_token_share_median, 0) + ' of the 200 strongest firings (plain run: ' + pct(cp.top_token_share_median, 0) + '), and ' + pct(cs.one_word_share, 1) + ' are one-word neurons (plain run: ' + pct(cp.one_word_share, 1)
+        + '). What changes is the score, not the neuron: the 40 largest pairs carry ' + pct(cs.top40_pair_share, 0) + ' of a typical score\u2019s positive credit, against ' + pct(cp.top40_pair_share, 0)
+        + '. This measure sees tokens, not meanings; a handful of cards from each run were read and looked alike, which is weak evidence.');
     }
     items.push('One seed for every run in this section. Two seeds of the plain method differ by about 1%.');
     open.append(...items.map((t) => el('p', { text: t })));

@@ -1,6 +1,6 @@
 # Report: query and key neurons on one layer of Qwen3-1.7B
 
-Last updated: 2026-12-27 23:00.
+Last updated: 2026-12-27 23:05.
 
 **Change of goal, 17:15.** The aim is now the lowest KL to the base model at the post's 7% cap, not a
 smaller layer. That work is in "Lowering the KL (the current goal)". The size figures below are relative to one layer's query and key matrices: the full
@@ -877,8 +877,11 @@ Seed 0 throughout, one seed each; two seeds of the baseline differ by about 1%.
   a 100M run has seen every cached sequence, so these rates were counted on text it trained on.
 - **Every head improves, by about the same amount** (`analysis/per_head_kl.py`): 20% to 29% on each of the 16
   query heads, and the whole spread of per-row KL moves down together (median 0.206 to 0.161, 99th percentile
-  0.92 to 0.70). So this is a uniform gain, not a few repaired heads. Whether the neurons are as readable as
-  the plain run's has not been looked at.
+  0.92 to 0.70). So this is a uniform gain, not a few repaired heads.
+- **The neurons look about as specific as before, by a crude measure** (`analysis/explorer_stats.py`). For
+  half of the neurons that matter in the sampled scores, the most common token accounts for under 7% of the
+  200 strongest firings, in both runs; 4.8% are one-word neurons (plain run: 3.5%). Seven cards read from each run
+  looked alike. This sees tokens, not meanings, and is a first look only.
 - **The price is denser scores** (`analysis/pair_metrics.py`). With more neurons firing, a strong attention
   link rests on about half again as many neuron pairs: 354 for 80% of its positive credit, against 240 for the
   plain run (the post reports 322), and the credits cancel a little more (1.60 against 1.46; the post: 1.60).

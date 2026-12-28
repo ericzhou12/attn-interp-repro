@@ -416,5 +416,8 @@
   ],
   "kl_pairs": {
     "path": "runs/pair_metrics_kl_100M.json"
+  },
+  "kl_cards": {
+    "path": "runs/explorer_stats_kl_100M.json"
   }
 }
