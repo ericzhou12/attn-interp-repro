@@ -355,10 +355,17 @@ def test_firing_rates_counts_the_hidden_read_toy(on_disk, hidden_run, tmp_path, 
     firing_rates.main()
     fr, = json.loads(out.read_text())
     assert fr["qn"]["neurons_firing_per_token"] > 0
-    monkeypatch.setattr(sys, "argv", [*sys.argv, "--trim", "ckpt_trimmed.pt"])
-    with pytest.raises(SystemExit, match="--trim does not support checkpoints with a hidden encoder layer"):
-        firing_rates.main()
-    assert not (hidden_run / "ckpt_trimmed.pt").exists()
+    # --trim works with a hidden layer: the bias comes after the whole read, so lowering it cuts a neuron to the cap
+    state = {k: v.float() for k, v in ck["qn"].items()}
+    cache, rows = ActCache(root / "cache"), list(range(4))
+    rate, n = firing_rates.rates(state, cache, rows, skip=16)
+    cap = float(rate.median())                                   # toy: a cap that about half the neurons exceed
+    b = firing_rates.trimmed_bias(state, cache, rows, rate, cap, skip=16)
+    after, _ = firing_rates.rates({**state, "b": b}, cache, rows, skip=16)
+    over = rate > cap
+    assert over.any() and (after <= cap + 1e-6).all()
+    assert torch.equal(b[~over], state["b"][~over])              # neurons under the cap keep their bias
+    assert (after[over] >= cap - 1.5 / n).all()                  # cut back to the cap, not below it
 
 
 def test_forward_based_scripts_run_toy(on_disk, hidden_run, tmp_path, monkeypatch):  # noqa: F811

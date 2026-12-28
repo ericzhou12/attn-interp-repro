@@ -96,11 +96,10 @@ def rates(state: dict, cache, rows, skip: int = SKIP, chunk: int = 4) -> tuple[t
 @torch.no_grad()
 def trimmed_bias(state: dict, cache, rows, rate: torch.Tensor, cap: float, skip: int = SKIP, chunk: int = 4) -> torch.Tensor:
     """The bias with every neuron whose ``rate`` is over ``cap`` lowered so that it fires on at most ``cap`` of
-    the tokens at positions >= skip of the given sequences. Full-reader relu neurons only."""
+    the tokens at positions >= skip of the given sequences. Full-reader relu neurons only, with or without a
+    hidden encoder layer (the bias is added after the whole read, so lowering it works the same way)."""
     if "W" not in state or "u_shift" in state:
         raise SystemExit("--trim supports full-reader relu checkpoints only")
-    if "W2" in state:
-        raise SystemExit("--trim does not support checkpoints with a hidden encoder layer (train.py --enc-hidden)")
     if "S" in state:  # a neuron's bias also sets its first pass, which moves the other neurons' second read
         raise SystemExit("--trim does not support checkpoints whose neurons fire in two passes (train.py --lateral)")
     W, b = state["W"].float(), state["b"].float().clone()
@@ -108,7 +107,16 @@ def trimmed_bias(state: dict, cache, rows, rate: torch.Tensor, cap: float, skip:
     if len(over) == 0:
         return b
     rows_w = W[over[:, 0], over[:, 1]]                          # (k, d_model)
-    u = torch.cat([cache.read(rows[i:i + chunk])[:, skip:].float().flatten(0, 1) @ rows_w.T
+    hidden = "W2" in state                                      # train.py --enc-hidden: + W2 gelu(V x + v0)
+    if hidden:
+        V, v0 = state["V"].float(), state["v0"].float()
+        rows_w2 = state["W2"].float()[over[:, 0], over[:, 1]]   # (k, H)
+
+    def read(x: torch.Tensor) -> torch.Tensor:                  # the over-cap neurons' value before the bias
+        u = x @ rows_w.T
+        return u + torch.nn.functional.gelu(x @ V.T + v0) @ rows_w2.T if hidden else u
+
+    u = torch.cat([read(cache.read(rows[i:i + chunk])[:, skip:].float().flatten(0, 1))
                    for i in range(0, len(rows), chunk)])        # (tokens, k)
     allowed = int(cap * len(u))                                 # tokens the neuron may fire on
     cut = u.kthvalue(len(u) - allowed, dim=0).values            # fires where u > cut: exactly `allowed` tokens

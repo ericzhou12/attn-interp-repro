@@ -144,7 +144,7 @@ hidden unit scaled to unit spread on the calibration tokens. `V` and `W2` train 
 (`--lr-mat`), `v0` with the biases, and all three are counted in the size (about 167% of native Q+K extra at
 H = 1024 for Qwen3-1.7B). It does not combine with `--enc-rank`, `--act jump` or `--fix-norm`.
 `analysis/reader_health.py`, `compress_posthoc.py` and `reading_path.py --full` read a neuron's input as `W x` alone
-and refuse such checkpoints; `firing_rates.py` counts the hidden read but refuses `--trim`.
+and refuse such checkpoints; `firing_rates.py` counts the hidden read, `--trim` included.
 
 `--cap-mode control` replaces the rate penalty with threshold control (default `penalty`; run folder suffix `_capctl`).
 The penalty sees each neuron's rate on one batch, which is noisy, so neurons settle below the cap to stay safe (about
