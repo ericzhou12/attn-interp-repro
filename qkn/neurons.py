@@ -499,3 +499,61 @@ def init_split_sign_ica(qn: HeadNeurons, kn: HeadNeurons, q_weight: torch.Tensor
 
 def n_params(*mods: nn.Module) -> int:
     return sum(p.numel() for m in mods for p in m.parameters())
+
+
+# --cap-mode control: the controller's default gain, the share of the estimated bias error corrected per step.
+# Chosen from a toy check (tests/test_cap_control.py): a neuron started at half or twice the cap comes within a tenth
+# of it in under 200 steps without overshoot, while batch noise in the bias is averaged over about 1 / gain steps.
+CAP_GAIN = 0.02
+
+
+class CapController:
+    """Hold each neuron of one module at the firing-rate cap on average, by moving its bias after every step:
+
+        b <- b - gain * (rate_batch - cap) / s
+
+    rate_batch is the share of the batch's tokens (position 0 of each sequence left out, as pinning does) on which the
+    neuron fired, read from ``last_pre``, the pre-activation the forward pass used. s turns a rate error into bias
+    units: the slope of the firing rate in the bias at the cap, phi(Phi^-1(cap)) / spread, for a Gaussian pre-bias
+    signal u of that spread. With gain 1 this is one Newton step on the batch's rate.
+
+    Pinned neurons are standardised, so their spread is 1, s is fixed and the rule above is all there is. For unpinned
+    ones the bias is kept in units of the neuron's running spread, measured from the running mean of u (both are
+    averages over batches, momentum PIN_MOMENTUM, of each neuron's own values over the batch's tokens): the rule acts
+    on beta = (b + mean) / spread, and b follows the running mean and spread as they move. Without that, the encoder
+    can raise a neuron's firing by moving u's mean faster than an integral step at a low gain takes it back, and the
+    rate then sits above the cap for as long as the encoder keeps moving (tests/test_cap_control.py).
+
+    The controller holds no checkpoint state: the controlled bias is just the bias. The jump activation is refused,
+    because a jump neuron with a negative threshold fires wherever u > 0 whatever its bias.
+    """
+
+    def __init__(self, mod: HeadNeurons, cap: float, gain: float = CAP_GAIN):
+        from statistics import NormalDist
+        if mod.act != "relu":
+            raise ValueError("--cap-mode control does not support --act jump")
+        if not 0 < cap < 1 or not gain > 0:
+            raise ValueError(f"need 0 < cap < 1 and gain > 0, got cap {cap}, gain {gain}")
+        self.mod, self.cap, self.gain = mod, cap, gain
+        self.slope = NormalDist().pdf(NormalDist().inv_cdf(cap))  # d rate / d b for a unit-spread Gaussian signal
+        self.spread: torch.Tensor | None = None  # unpinned only: running spread and mean of u
+        self.mean: torch.Tensor | None = None
+
+    @torch.no_grad()
+    def step(self) -> torch.Tensor:
+        """Move the biases from the last forward pass's firing; returns that batch's rate (n_heads, n_neurons)."""
+        pre = self.mod.last_pre.detach()
+        tokens = (pre[:, 1:] if pre.dim() == 4 else pre).reshape(-1, *pre.shape[-2:])
+        rate = (tokens > 0).float().mean(0)
+        b = self.mod.b
+        if self.mod.pin:
+            b.sub_((self.gain * (rate - self.cap) / self.slope).to(b.dtype))
+            return rate
+        sd, mean = tokens.float().std(0, unbiased=False), tokens.float().mean(0) - b  # spread and mean of u
+        if self.spread is None:
+            self.spread, self.mean = sd, mean
+        beta = (b + self.mean) / self.spread.clamp_min(1e-6)  # the bias in units of spread, from the mean of u
+        self.spread.lerp_(sd, PIN_MOMENTUM); self.mean.lerp_(mean, PIN_MOMENTUM)
+        beta = beta - self.gain * (rate - self.cap) / self.slope
+        b.copy_((beta * self.spread.clamp_min(1e-6) - self.mean).to(b.dtype))
+        return rate

@@ -70,7 +70,7 @@ Checked on the real Qwen3-1.7B weights (Apple MPS, float32), all logged in `docs
   worse than the full design. The same reader with the projection trained does not train properly
   (0.492 / 0.0187, with dead key neurons). See `docs/REPORT.md`, "Cutting the cost".
 
-Checked only on tiny randomly initialised Qwen3 and Qwen3.5 models (379 tests, `bash scripts/check.sh`;
+Checked only on tiny randomly initialised Qwen3 and Qwen3.5 models (403 tests, `bash scripts/check.sh`;
 toy, they say nothing about real models):
 
 - The hand-written attention forward pass matches the library's output.
@@ -142,6 +142,16 @@ hidden unit scaled to unit spread on the calibration tokens. `V` and `W2` train 
 H = 1024 for Qwen3-1.7B). It does not combine with `--enc-rank`, `--act jump` or `--fix-norm`.
 `analysis/reader_health.py`, `compress_posthoc.py` and `reading_path.py --full` read a neuron's input as `W x` alone
 and refuse such checkpoints; `firing_rates.py` counts the hidden read but refuses `--trim`.
+
+`--cap-mode control` replaces the rate penalty with threshold control (default `penalty`; run folder suffix `_capctl`).
+The penalty sees each neuron's rate on one batch, which is noisy, so neurons settle below the cap to stay safe (about
+5.1% unpinned, 6.6% with `--pin qk`, against 7%). With `control` the loss has no rate term and the biases get no
+gradient; after each optimizer step every bias moves by `--cap-gain` (default 0.02) times the batch's rate error,
+converted to bias units with the slope of a Gaussian's tail at the cap, so each neuron fires on the cap's share of
+tokens on average. Unpinned biases are held in units of each neuron's running spread around its running mean. This is
+the fixed-sparsity idea of TopK and BatchTopK sparse autoencoders (the threshold comes from the data, not a penalty),
+applied per neuron instead of per token. Checkpoints are unchanged. It does not combine with `--act jump`.
+`finetune_e2e.py --train all` still uses the penalty.
 
 `finetune_e2e.py RUN_DIR --cache DIR --out OUT_DIR` continues a finished run with an end-to-end loss: the KL between
 the original model's next-token distribution and the patched model's, with the gradient going back through the frozen
