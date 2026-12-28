@@ -2331,3 +2331,19 @@ run.
   and a routed layer is a flat one with a restriction. Known weak points: the rate penalty is 16 times weaker at
   a 1.75% cap for the same relative overshoot (toy single neurons reached 3.6 to 3.9 times the cap, with 12% to 16%
   dead, toy), and a block that loses its tokens stops learning.
+
+### 2026-12-28: a separate firing cap for key neurons (`--rate-cap-k`), built, not yet run on the GPU (00:45)
+
+No GPU run. `--rate-cap` then caps the query neurons only. Used by the bias calibration, the penalty, the
+controller and `finetune_e2e.py --train all`; `analysis/firing_rates.py`, `reader_health.py` and `figures.py`
+judge key neurons against the key cap. Off by default (old runs unchanged); run folders get `_capk{value}`.
+
+- Why: at equal rank, cutting the original query vectors costs about twice the KL of cutting the key vectors
+  (entry above), which suggests the firing allowance is worth more on the query side. There are 16 query heads and
+  8 key heads of 256 neurons, so a 7% cap on both sides allows 430 neurons firing per token in total. Two screens
+  keep that total: queries 8.4% and keys 4.2% (21.5 and 10.8 firing per head; 231 possible pairs per score, against
+  320 at 7% / 7%), and the reverse direction, queries 5.6% and keys 9.8% (14.3 and 25.1; 360 pairs).
+- What the screens can show: whether moving allowance between the sides lowers KL at the same total firing. The
+  number of pairs behind a score changes with the split, so that has to be reported beside the KL.
+- Who wrote it: an Opus 5.6 agent was stopped by a safety classifier before changing anything; an Opus 5.5 agent
+  wrote it with 18 tests and rebased it onto the router option. Applied by the main session; 495 tests pass.
