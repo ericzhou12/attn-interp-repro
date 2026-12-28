@@ -1,0 +1,40 @@
+{
+  "runs": [
+    {
+      "run": "runs/Qwen3-1.7B_L12_cap0.07_seed0",
+      "toy": false,
+      "train_tokens": 99999744,
+      "kl_attn_pattern": 0.2531,
+      "corpus_tokens": 1000448,
+      "cards": 1229,
+      "top_token_share": {
+        "median": 0.07,
+        "q1": 0.035,
+        "q3": 0.16,
+        "above_half": 0.03498779495524817
+      },
+      "top40_pair_share_median": 0.6903,
+      "pairs_for_90_median_over_heads": 88.75,
+      "q_active": 13.233125,
+      "k_active": 13.38375
+    },
+    {
+      "run": "runs/kl_100M/pin_qk",
+      "toy": false,
+      "train_tokens": 99999744,
+      "kl_attn_pattern": 0.1956,
+      "corpus_tokens": 1000448,
+      "cards": 1187,
+      "top_token_share": {
+        "median": 0.07,
+        "q1": 0.035,
+        "q3": 0.15,
+        "above_half": 0.04802021903959562
+      },
+      "top40_pair_share_median": 0.5943,
+      "pairs_for_90_median_over_heads": 127.25,
+      "q_active": 16.8775,
+      "k_active": 16.68125
+    }
+  ]
+}
