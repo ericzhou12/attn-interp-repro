@@ -252,6 +252,16 @@
       "label": "inputs standardised",
       "path": "runs/kl_100M/pin_qk",
       "family": "standardised"
+    },
+    {
+      "label": "second pass + cap controller",
+      "path": "runs/kl_100M/lat_capctl",
+      "family": "architecture"
+    },
+    {
+      "label": "inputs standardised, twice the learning rate",
+      "path": "runs/kl_100M/pin_qk_lr1.2e-3",
+      "family": "control"
     }
   ],
   "kl_screens": [
@@ -461,6 +471,14 @@
   "kl_trimmed": {
     "label": "inputs standardised, every neuron trimmed to the cap",
     "path": "runs/kl_100M/pin_qk_trimmed_eval.json"
+  },
+  "kl_best": {
+    "label": "second pass + cap controller",
+    "run": "runs/kl_100M/lat_capctl",
+    "trimmed": "runs/kl_100M/lat_capctl/trimmed_eval.json",
+    "pairs": "runs/pair_metrics_kl_100M_lat_capctl.json",
+    "firing": "runs/firing_rates_kl_100M_lat_capctl.json",
+    "cards": "runs/explorer_stats_kl_100M_lat_capctl.json"
   },
   "kl_seen": [
     {

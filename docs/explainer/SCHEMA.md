@@ -175,8 +175,9 @@ The page draws one stacked bar per side from `inherited.same_partner`, `inherite
 - `repeat_of`: the label of the design this run repeats with another seed (drawn as a ring).
 - `cost`: short screens of different designs. `cost_full`: the full design first, then cheaper
   designs trained for the same full budget; the page compares the first two.
-- `kl_full` and `kl_screens` feed the section "Can it get closer to the original?". `kl_full` is the
-  pair of full-length runs it compares, `family` `plain` and `standardised`. `kl_screens` are short runs
+- `kl_full` and `kl_screens` feed the section "Can it get closer to the original?". `kl_full` holds the
+  full-length runs it compares: `family` `plain` and `standardised` (both needed), and optionally
+  `architecture` (the best changed design) and `control` (that design's matched control). `kl_screens` are short runs
   with `family` `caps` (the plain method at several firing caps, the line the others are judged
   against), `standardised` or `settings`. A screen that has not reached `args.tokens` is left off.
 - `log` (in `runs.json`): the run's saved training log. When it is there, `train` holds the losses on
@@ -187,7 +188,7 @@ The page draws one stacked bar per side from `inherited.same_partner`, `inherite
 ## `closer` (optional)
 
 Extra measurements for the same section, read by `analysis/build_explainer.py` from the files named
-under `kl_firing`, `kl_trimmed`, `kl_seen`, `kl_pairs` and `kl_cards` in `analysis/runs.json`. Whatever is missing is left out.
+under `kl_firing`, `kl_trimmed`, `kl_seen`, `kl_pairs`, `kl_cards` and `kl_best` in `analysis/runs.json`. Whatever is missing is left out.
 
 ```
 "closer": {
@@ -218,6 +219,17 @@ under `kl_firing`, `kl_trimmed`, `kl_seen`, `kl_pairs` and `kl_cards` in `analys
       "top_token_share_median": 0.07,   // median over cards: share of the 200 strongest firings on one token
       "one_word_share": 0.035,          // share of cards where that is above one half
       "top40_pair_share": 0.69 }        // median share of a score's positive credit on its 40 largest pairs
-  ]
+  ],
+  "best": {                         // the `architecture` run of kl_full, measured with every neuron trimmed to the cap
+    "label": "...", "run": "runs/...", "sequences_per_group": 24,
+    "unseen": { "kl_attn_pattern": 0.157, "kl_next_token": 0.0055 },   // held-out text
+    "seen": [ { "kl_attn_pattern": 0.145, "kl_next_token": 0.0039 } ], // one per training group
+    "pairs": { "strong_links": 31563, "cancellation": 1.92, "pairs_for_80pct": 434 },
+    "firing": { "sequences": 200,
+                "query": { "firing": 18.2, "median": 0.071, "max": 0.086, "over_cap": 0.61,   // as trained
+                           "trimmed_firing": 17.5, "trimmed_max": 0.083 },                    // after the trim, on other text
+                "key": { } },
+    "cards": { "cards": 1240, "top_token_share_median": 0.075, "one_word_share": 0.023, "top40_pair_share": 0.51 }
+  }
 }
 ```

@@ -106,8 +106,9 @@ def load_tour(explorer: dict | None) -> dict | None:
 def closer(manifest: dict) -> dict:
     """What the "closer" section needs besides run records: per-neuron firing rates of the two full runs
     (analysis/firing_rates.py), the trimmed checkpoint's evaluation, the seen-against-unseen checks
-    (analysis/seen_vs_unseen.py) and the pair metrics (analysis/pair_metrics.py). Whatever is missing is left out."""
-    res = {"firing": [], "trimmed": None, "seen": [], "pairs": [], "cards": []}
+    (analysis/seen_vs_unseen.py) and the pair metrics (analysis/pair_metrics.py). ``best`` holds the same
+    measurements for the best full run's checkpoint with every neuron trimmed to the cap. Whatever is missing is left out."""
+    res = {"firing": [], "trimmed": None, "seen": [], "pairs": [], "cards": [], "best": None}
     cs = manifest.get("kl_cards")                                 # written by analysis/explorer_stats.py
     if cs and (ROOT / cs["path"]).exists():
         res["cards"] = [{"run": r["run"], "cards": r["cards"], "corpus_tokens": r["corpus_tokens"],
@@ -148,6 +149,31 @@ def closer(manifest: dict) -> dict:
             keys = ("kl_attn_pattern", "kl_next_token")
             res["seen"].append({"label": entry["label"], "run": ev["run"], "sequences_per_group": ev["sequences_per_group"],
                                 "unseen": {k: ev["unseen"][k] for k in keys}, "seen": [{k: g[k] for k in keys} for g in ev["seen"]]})
+    bt = manifest.get("kl_best")                                  # the best full run, read with the cap enforced
+    if bt and (ROOT / bt["trimmed"]).exists():
+        ev, keys = json.loads((ROOT / bt["trimmed"]).read_text()), ("kl_attn_pattern", "kl_next_token")
+        best = {"label": bt["label"], "run": bt["run"], "sequences_per_group": ev["sequences_per_group"],
+                "unseen": {k: ev["unseen"][k] for k in keys}, "seen": [{k: g[k] for k in keys} for g in ev["seen"]]}
+        if (ROOT / bt.get("pairs", "-")).exists():                # pair metrics of the trimmed checkpoint
+            for ckpt, c in json.loads((ROOT / bt["pairs"]).read_text())["checkpoints"].items():
+                if str(Path(ckpt).parent) == bt["run"]:
+                    best["pairs"] = {"strong_links": c["strong_links"], "cancellation": c["cancellation"]["median"],
+                                     "pairs_for_80pct": c["pairs_for_80pct"]["per_link"]["median"]}
+        if (ROOT / bt.get("firing", "-")).exists():               # rates as trained, and after the trim on other text
+            for run in json.loads((ROOT / bt["firing"]).read_text()):
+                if run["run"] == bt["run"]:
+                    side = lambda s: {"firing": s["neurons_firing_per_token"], "median": s["rate_median"], "max": s["rate_max"],
+                                      "over_cap": s["share_over_cap"],
+                                      "trimmed_firing": s["trimmed_on_other_sequences"]["neurons_firing_per_token"],
+                                      "trimmed_max": s["trimmed_on_other_sequences"]["rate_max"]}
+                    best["firing"] = {"sequences": run["sequences"], "query": side(run["qn"]), "key": side(run["kn"])}
+        if (ROOT / bt.get("cards", "-")).exists():                # analysis/explorer_stats.py on the trimmed checkpoint
+            for r in json.loads((ROOT / bt["cards"]).read_text())["runs"]:
+                if r["run"] == bt["run"]:
+                    best["cards"] = {"cards": r["cards"], "top_token_share_median": r["top_token_share"]["median"],
+                                     "one_word_share": r["top_token_share"]["above_half"],
+                                     "top40_pair_share": r["top40_pair_share_median"]}
+        res["best"] = best
     return res
 
 
