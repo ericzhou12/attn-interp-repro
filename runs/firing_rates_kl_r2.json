@@ -1,0 +1,586 @@
+[
+  {
+    "run": "runs/cost_r1/n256",
+    "ckpt": "ckpt_last.pt",
+    "rate_cap": 0.07,
+    "sequences": 200,
+    "unseen": true,
+    "tokens": 198400,
+    "qn": {
+      "neurons_firing_per_token": 11.844416618347168,
+      "neurons_firing_per_token_cut_to_cap": 11.844416618347168,
+      "allowed_by_cap": 17.92,
+      "rate_mean": 0.046267252415418625,
+      "rate_median": 0.04678427428007126,
+      "rate_p90": 0.05493195354938507,
+      "rate_p99": 0.06091860309243202,
+      "rate_max": 0.06722782552242279,
+      "share_over_cap": 0.0,
+      "share_over_1.1x_cap": 0.0,
+      "share_over_1.25x_cap": 0.0,
+      "share_of_firing_above_cap": 0.0,
+      "share_never_firing": 0.0,
+      "batch_noise": {
+        "batches": 25,
+        "batch": 8,
+        "as_saved": {
+          "rate_mean": 0.04642348363995552,
+          "sd_median": 0.009750761091709137,
+          "sd_p10": 0.007035300601273775,
+          "sd_p90": 0.01307278499007225,
+          "room_under_cap_in_sd_median": 2.3479323387145996,
+          "share_of_neuron_batches_over_cap": 0.02597656287252903
+        },
+        "restandardised": {
+          "rate_mean": 0.04582461342215538,
+          "sd_median": 0.002691945992410183,
+          "sd_p10": 0.002041481202468276,
+          "sd_p90": 0.0037107409443706274,
+          "room_under_cap_in_sd_median": 8.58985424041748,
+          "share_of_neuron_batches_over_cap": 6.83593752910383e-05
+        }
+      }
+    },
+    "kn": {
+      "neurons_firing_per_token": 11.146910667419434,
+      "neurons_firing_per_token_cut_to_cap": 11.146910667419434,
+      "allowed_by_cap": 17.92,
+      "rate_mean": 0.04354261979460716,
+      "rate_median": 0.04501008242368698,
+      "rate_p90": 0.053596269339323044,
+      "rate_p99": 0.0608503557741642,
+      "rate_max": 0.06376512348651886,
+      "share_over_cap": 0.0,
+      "share_over_1.1x_cap": 0.0,
+      "share_over_1.25x_cap": 0.0,
+      "share_of_firing_above_cap": 0.0,
+      "share_never_firing": 0.0009765625,
+      "batch_noise": {
+        "batches": 25,
+        "batch": 8,
+        "as_saved": {
+          "rate_mean": 0.04421763867139816,
+          "sd_median": 0.008855006657540798,
+          "sd_p10": 0.006409733090549707,
+          "sd_p90": 0.012290765531361103,
+          "room_under_cap_in_sd_median": 2.666088581085205,
+          "share_of_neuron_batches_over_cap": 0.018828125670552254
+        },
+        "restandardised": {
+          "rate_mean": 0.04381460323929787,
+          "sd_median": 0.002553861355409026,
+          "sd_p10": 0.0018897210247814655,
+          "sd_p90": 0.003871641121804714,
+          "room_under_cap_in_sd_median": 9.349122047424316,
+          "share_of_neuron_batches_over_cap": 0.0001367187505820766
+        }
+      }
+    }
+  },
+  {
+    "run": "runs/kl_r2/pin_qk",
+    "ckpt": "ckpt_last.pt",
+    "rate_cap": 0.07,
+    "sequences": 200,
+    "unseen": true,
+    "tokens": 198400,
+    "qn": {
+      "neurons_firing_per_token": 16.96776008605957,
+      "neurons_firing_per_token_cut_to_cap": 16.854442596435547,
+      "allowed_by_cap": 17.92,
+      "rate_mean": 0.0662803128361702,
+      "rate_median": 0.06655242294073105,
+      "rate_p90": 0.07166582345962524,
+      "rate_p99": 0.07610483467578888,
+      "rate_max": 0.08013104647397995,
+      "share_over_cap": 0.185791015625,
+      "share_over_1.1x_cap": 0.005126953125,
+      "share_over_1.25x_cap": 0.0,
+      "share_of_firing_above_cap": 0.006678417790681124,
+      "share_never_firing": 0.0,
+      "batch_noise": {
+        "batches": 25,
+        "batch": 8,
+        "as_saved": {
+          "rate_mean": 0.06575208902359009,
+          "sd_median": 0.013857030309736729,
+          "sd_p10": 0.009826376102864742,
+          "sd_p90": 0.019222792237997055,
+          "room_under_cap_in_sd_median": 0.30137184262275696,
+          "share_of_neuron_batches_over_cap": 0.35941407084465027
+        },
+        "restandardised": {
+          "rate_mean": 0.06506992876529694,
+          "sd_median": 0.0029370624106377363,
+          "sd_p10": 0.0022287704050540924,
+          "sd_p90": 0.003997409716248512,
+          "room_under_cap_in_sd_median": 1.614627480506897,
+          "share_of_neuron_batches_over_cap": 0.1596386730670929
+        }
+      }
+    },
+    "kn": {
+      "neurons_firing_per_token": 16.12741470336914,
+      "neurons_firing_per_token_cut_to_cap": 16.097007751464844,
+      "allowed_by_cap": 17.92,
+      "rate_mean": 0.0629977136850357,
+      "rate_median": 0.06399697810411453,
+      "rate_p90": 0.06929939240217209,
+      "rate_p99": 0.0731576606631279,
+      "rate_max": 0.07580140978097916,
+      "share_over_cap": 0.07177734375,
+      "share_over_1.1x_cap": 0.0,
+      "share_over_1.25x_cap": 0.0,
+      "share_of_firing_above_cap": 0.0018854235531762242,
+      "share_never_firing": 0.0,
+      "batch_noise": {
+        "batches": 25,
+        "batch": 8,
+        "as_saved": {
+          "rate_mean": 0.0635562613606453,
+          "sd_median": 0.012524722144007683,
+          "sd_p10": 0.0085493428632617,
+          "sd_p90": 0.017485853284597397,
+          "room_under_cap_in_sd_median": 0.45574963092803955,
+          "share_of_neuron_batches_over_cap": 0.31013670563697815
+        },
+        "restandardised": {
+          "rate_mean": 0.06317292898893356,
+          "sd_median": 0.0032340039033442736,
+          "sd_p10": 0.002350557828322053,
+          "sd_p90": 0.004959559068083763,
+          "room_under_cap_in_sd_median": 1.7526549100875854,
+          "share_of_neuron_batches_over_cap": 0.12328124791383743
+        }
+      }
+    }
+  },
+  {
+    "run": "runs/kl_r2/pin_k",
+    "ckpt": "ckpt_last.pt",
+    "rate_cap": 0.07,
+    "sequences": 200,
+    "unseen": true,
+    "tokens": 198400,
+    "qn": {
+      "neurons_firing_per_token": 11.937601089477539,
+      "neurons_firing_per_token_cut_to_cap": 11.937601089477539,
+      "allowed_by_cap": 17.92,
+      "rate_mean": 0.04663125425577164,
+      "rate_median": 0.047091733664274216,
+      "rate_p90": 0.05503275990486145,
+      "rate_p99": 0.06118069961667061,
+      "rate_max": 0.06674899160861969,
+      "share_over_cap": 0.0,
+      "share_over_1.1x_cap": 0.0,
+      "share_over_1.25x_cap": 0.0,
+      "share_of_firing_above_cap": 0.0,
+      "share_never_firing": 0.0,
+      "batch_noise": {
+        "batches": 25,
+        "batch": 8,
+        "as_saved": {
+          "rate_mean": 0.046757251024246216,
+          "sd_median": 0.009748335927724838,
+          "sd_p10": 0.0071646710857748985,
+          "sd_p90": 0.013092126697301865,
+          "room_under_cap_in_sd_median": 2.3055837154388428,
+          "share_of_neuron_batches_over_cap": 0.02719726599752903
+        },
+        "restandardised": {
+          "rate_mean": 0.04616080969572067,
+          "sd_median": 0.002710683038458228,
+          "sd_p10": 0.002078948076814413,
+          "sd_p90": 0.003685764968395233,
+          "room_under_cap_in_sd_median": 8.443634033203125,
+          "share_of_neuron_batches_over_cap": 7.812499825377017e-05
+        }
+      }
+    },
+    "kn": {
+      "neurons_firing_per_token": 16.055349349975586,
+      "neurons_firing_per_token_cut_to_cap": 16.02591323852539,
+      "allowed_by_cap": 17.92,
+      "rate_mean": 0.06271620839834213,
+      "rate_median": 0.06372983753681183,
+      "rate_p90": 0.06910433620214462,
+      "rate_p99": 0.07303372025489807,
+      "rate_max": 0.07743951678276062,
+      "share_over_cap": 0.06884765625,
+      "share_over_1.1x_cap": 0.00048828125,
+      "share_over_1.25x_cap": 0.0,
+      "share_of_firing_above_cap": 0.0018335323547944427,
+      "share_never_firing": 0.0,
+      "batch_noise": {
+        "batches": 25,
+        "batch": 8,
+        "as_saved": {
+          "rate_mean": 0.06326770782470703,
+          "sd_median": 0.0125914067029953,
+          "sd_p10": 0.008621173910796642,
+          "sd_p90": 0.01766037568449974,
+          "room_under_cap_in_sd_median": 0.4777716100215912,
+          "share_of_neuron_batches_over_cap": 0.3011523485183716
+        },
+        "restandardised": {
+          "rate_mean": 0.062882199883461,
+          "sd_median": 0.003230354515835643,
+          "sd_p10": 0.0023529145400971174,
+          "sd_p90": 0.005147213581949472,
+          "room_under_cap_in_sd_median": 1.836785078048706,
+          "share_of_neuron_batches_over_cap": 0.11414062231779099
+        }
+      }
+    }
+  },
+  {
+    "run": "runs/kl_r2/pin_qk_jump",
+    "ckpt": "ckpt_last.pt",
+    "rate_cap": 0.07,
+    "sequences": 200,
+    "unseen": true,
+    "tokens": 198400,
+    "qn": {
+      "neurons_firing_per_token": 15.126956939697266,
+      "neurons_firing_per_token_cut_to_cap": 15.11999225616455,
+      "allowed_by_cap": 17.92,
+      "rate_mean": 0.059089675545692444,
+      "rate_median": 0.06078125163912773,
+      "rate_p90": 0.06665070354938507,
+      "rate_p99": 0.07096371054649353,
+      "rate_max": 0.07559476047754288,
+      "share_over_cap": 0.0205078125,
+      "share_over_1.1x_cap": 0.0,
+      "share_over_1.25x_cap": 0.0,
+      "share_of_firing_above_cap": 0.0004605051362887025,
+      "share_never_firing": 0.0
+    },
+    "kn": {
+      "neurons_firing_per_token": 12.860796928405762,
+      "neurons_firing_per_token_cut_to_cap": 12.85995101928711,
+      "allowed_by_cap": 17.92,
+      "rate_mean": 0.05023748800158501,
+      "rate_median": 0.05528729781508446,
+      "rate_p90": 0.06395816802978516,
+      "rate_p99": 0.06805630028247833,
+      "rate_max": 0.07298386842012405,
+      "share_over_cap": 0.001953125,
+      "share_over_1.1x_cap": 0.0,
+      "share_over_1.25x_cap": 0.0,
+      "share_of_firing_above_cap": 6.579241744475439e-05,
+      "share_never_firing": 0.00244140625
+    }
+  },
+  {
+    "run": "runs/kl_r1/b2_lr1.2e-3",
+    "ckpt": "ckpt_last.pt",
+    "rate_cap": 0.07,
+    "sequences": 200,
+    "unseen": true,
+    "tokens": 198400,
+    "qn": {
+      "neurons_firing_per_token": 9.644546508789062,
+      "neurons_firing_per_token_cut_to_cap": 9.644546508789062,
+      "allowed_by_cap": 17.92,
+      "rate_mean": 0.037674009799957275,
+      "rate_median": 0.03824596852064133,
+      "rate_p90": 0.046459171921014786,
+      "rate_p99": 0.05437349155545235,
+      "rate_max": 0.06083165481686592,
+      "share_over_cap": 0.0,
+      "share_over_1.1x_cap": 0.0,
+      "share_over_1.25x_cap": 0.0,
+      "share_of_firing_above_cap": 0.0,
+      "share_never_firing": 0.00048828125,
+      "batch_noise": {
+        "batches": 25,
+        "batch": 8,
+        "as_saved": {
+          "rate_mean": 0.037667032331228256,
+          "sd_median": 0.006473314017057419,
+          "sd_p10": 0.004914381075650454,
+          "sd_p90": 0.008354872465133667,
+          "room_under_cap_in_sd_median": 4.848094940185547,
+          "share_of_neuron_batches_over_cap": 0.00010742187441792339
+        },
+        "restandardised": {
+          "rate_mean": 0.03737470507621765,
+          "sd_median": 0.0022785989567637444,
+          "sd_p10": 0.001762258354574442,
+          "sd_p90": 0.002978997305035591,
+          "room_under_cap_in_sd_median": 14.029541015625,
+          "share_of_neuron_batches_over_cap": 0.0
+        }
+      }
+    },
+    "kn": {
+      "neurons_firing_per_token": 9.280867576599121,
+      "neurons_firing_per_token_cut_to_cap": 9.280867576599121,
+      "allowed_by_cap": 17.92,
+      "rate_mean": 0.03625338897109032,
+      "rate_median": 0.03799395263195038,
+      "rate_p90": 0.04626461863517761,
+      "rate_p99": 0.053425051271915436,
+      "rate_max": 0.05872479826211929,
+      "share_over_cap": 0.0,
+      "share_over_1.1x_cap": 0.0,
+      "share_over_1.25x_cap": 0.0,
+      "share_of_firing_above_cap": 0.0,
+      "share_never_firing": 0.02880859375,
+      "batch_noise": {
+        "batches": 25,
+        "batch": 8,
+        "as_saved": {
+          "rate_mean": 0.03687755763530731,
+          "sd_median": 0.006067180074751377,
+          "sd_p10": 0.004356912337243557,
+          "sd_p90": 0.007776306010782719,
+          "room_under_cap_in_sd_median": 5.0516204833984375,
+          "share_of_neuron_batches_over_cap": 5.859374869032763e-05
+        },
+        "restandardised": {
+          "rate_mean": 0.036670342087745667,
+          "sd_median": 0.002126907231286168,
+          "sd_p10": 0.0015971089014783502,
+          "sd_p90": 0.0028360302094370127,
+          "room_under_cap_in_sd_median": 14.666597366333008,
+          "share_of_neuron_batches_over_cap": 0.0
+        }
+      }
+    }
+  },
+  {
+    "run": "runs/kl_r2/muon_6e-3",
+    "ckpt": "ckpt_last.pt",
+    "rate_cap": 0.07,
+    "sequences": 200,
+    "unseen": true,
+    "tokens": 198400,
+    "qn": {
+      "neurons_firing_per_token": 9.932320594787598,
+      "neurons_firing_per_token_cut_to_cap": 9.932320594787598,
+      "allowed_by_cap": 17.92,
+      "rate_mean": 0.03879812732338905,
+      "rate_median": 0.041628025472164154,
+      "rate_p90": 0.05346018075942993,
+      "rate_p99": 0.06144305318593979,
+      "rate_max": 0.06843245774507523,
+      "share_over_cap": 0.0,
+      "share_over_1.1x_cap": 0.0,
+      "share_over_1.25x_cap": 0.0,
+      "share_of_firing_above_cap": 0.0,
+      "share_never_firing": 0.0,
+      "batch_noise": {
+        "batches": 25,
+        "batch": 8,
+        "as_saved": {
+          "rate_mean": 0.03880845755338669,
+          "sd_median": 0.008414369076490402,
+          "sd_p10": 0.004878551699221134,
+          "sd_p90": 0.011855402030050755,
+          "room_under_cap_in_sd_median": 3.091442108154297,
+          "share_of_neuron_batches_over_cap": 0.013144531287252903
+        },
+        "restandardised": {
+          "rate_mean": 0.03837081044912338,
+          "sd_median": 0.0024283991660922766,
+          "sd_p10": 0.0017220425652340055,
+          "sd_p90": 0.003467391710728407,
+          "room_under_cap_in_sd_median": 11.19704818725586,
+          "share_of_neuron_batches_over_cap": 0.00030273437732830644
+        }
+      }
+    },
+    "kn": {
+      "neurons_firing_per_token": 7.638106822967529,
+      "neurons_firing_per_token_cut_to_cap": 7.638106822967529,
+      "allowed_by_cap": 17.92,
+      "rate_mean": 0.02983635477721691,
+      "rate_median": 0.03333165496587753,
+      "rate_p90": 0.05269959568977356,
+      "rate_p99": 0.061059072613716125,
+      "rate_max": 0.06604334712028503,
+      "share_over_cap": 0.0,
+      "share_over_1.1x_cap": 0.0,
+      "share_over_1.25x_cap": 0.0,
+      "share_of_firing_above_cap": 0.0,
+      "share_never_firing": 0.001953125,
+      "batch_noise": {
+        "batches": 25,
+        "batch": 8,
+        "as_saved": {
+          "rate_mean": 0.030253002420067787,
+          "sd_median": 0.007038296200335026,
+          "sd_p10": 0.0008030500612221658,
+          "sd_p90": 0.010997672565281391,
+          "room_under_cap_in_sd_median": 4.252538681030273,
+          "share_of_neuron_batches_over_cap": 0.008613280951976776
+        },
+        "restandardised": {
+          "rate_mean": 0.02995569258928299,
+          "sd_median": 0.00235588476061821,
+          "sd_p10": 0.0006022695451974869,
+          "sd_p90": 0.0038379626348614693,
+          "room_under_cap_in_sd_median": 13.698531150817871,
+          "share_of_neuron_batches_over_cap": 0.00044921875814907253
+        }
+      }
+    }
+  },
+  {
+    "run": "runs/cost_r5/n256_cap10",
+    "ckpt": "ckpt_last.pt",
+    "rate_cap": 0.1,
+    "sequences": 200,
+    "unseen": true,
+    "tokens": 198400,
+    "qn": {
+      "neurons_firing_per_token": 17.27720832824707,
+      "neurons_firing_per_token_cut_to_cap": 17.27720832824707,
+      "allowed_by_cap": 25.6,
+      "rate_mean": 0.06748909503221512,
+      "rate_median": 0.06809979677200317,
+      "rate_p90": 0.07905241847038269,
+      "rate_p99": 0.08763911575078964,
+      "rate_max": 0.0951864942908287,
+      "share_over_cap": 0.0,
+      "share_over_1.1x_cap": 0.0,
+      "share_over_1.25x_cap": 0.0,
+      "share_of_firing_above_cap": 0.0,
+      "share_never_firing": 0.0,
+      "batch_noise": {
+        "batches": 25,
+        "batch": 8,
+        "as_saved": {
+          "rate_mean": 0.0675823986530304,
+          "sd_median": 0.012625500559806824,
+          "sd_p10": 0.009349843487143517,
+          "sd_p90": 0.017132705077528954,
+          "room_under_cap_in_sd_median": 2.50179123878479,
+          "share_of_neuron_batches_over_cap": 0.020585937425494194
+        },
+        "restandardised": {
+          "rate_mean": 0.06692449003458023,
+          "sd_median": 0.002862186636775732,
+          "sd_p10": 0.002180802635848522,
+          "sd_p90": 0.00389620172791183,
+          "room_under_cap_in_sd_median": 11.119747161865234,
+          "share_of_neuron_batches_over_cap": 0.0
+        }
+      }
+    },
+    "kn": {
+      "neurons_firing_per_token": 16.25946044921875,
+      "neurons_firing_per_token_cut_to_cap": 16.25946044921875,
+      "allowed_by_cap": 25.6,
+      "rate_mean": 0.06351351737976074,
+      "rate_median": 0.06506552547216415,
+      "rate_p90": 0.07695110887289047,
+      "rate_p99": 0.08627112209796906,
+      "rate_max": 0.09096774458885193,
+      "share_over_cap": 0.0,
+      "share_over_1.1x_cap": 0.0,
+      "share_over_1.25x_cap": 0.0,
+      "share_of_firing_above_cap": 0.0,
+      "share_never_firing": 0.0,
+      "batch_noise": {
+        "batches": 25,
+        "batch": 8,
+        "as_saved": {
+          "rate_mean": 0.06430026888847351,
+          "sd_median": 0.011517034843564034,
+          "sd_p10": 0.008295314386487007,
+          "sd_p90": 0.015625134110450745,
+          "room_under_cap_in_sd_median": 2.8929495811462402,
+          "share_of_neuron_batches_over_cap": 0.012988281436264515
+        },
+        "restandardised": {
+          "rate_mean": 0.06390121579170227,
+          "sd_median": 0.0027745566330850124,
+          "sd_p10": 0.0020554487127810717,
+          "sd_p90": 0.004218896385282278,
+          "room_under_cap_in_sd_median": 12.164558410644531,
+          "share_of_neuron_batches_over_cap": 1.9531249563442543e-05
+        }
+      }
+    }
+  },
+  {
+    "run": "runs/Qwen3-1.7B_L12_cap0.07_seed0",
+    "ckpt": "ckpt_last.pt",
+    "rate_cap": 0.07,
+    "sequences": 200,
+    "unseen": false,
+    "tokens": 198400,
+    "qn": {
+      "neurons_firing_per_token": 13.053518295288086,
+      "neurons_firing_per_token_cut_to_cap": 13.053518295288086,
+      "allowed_by_cap": 17.92,
+      "rate_mean": 0.050990305840969086,
+      "rate_median": 0.0515524186193943,
+      "rate_p90": 0.05732863023877144,
+      "rate_p99": 0.06207888573408127,
+      "rate_max": 0.06630544364452362,
+      "share_over_cap": 0.0,
+      "share_over_1.1x_cap": 0.0,
+      "share_over_1.25x_cap": 0.0,
+      "share_of_firing_above_cap": 0.0,
+      "share_never_firing": 0.0,
+      "batch_noise": {
+        "batches": 25,
+        "batch": 8,
+        "as_saved": {
+          "rate_mean": 0.0506216436624527,
+          "sd_median": 0.00896898377686739,
+          "sd_p10": 0.006204525474458933,
+          "sd_p90": 0.012234128080308437,
+          "room_under_cap_in_sd_median": 2.105217218399048,
+          "share_of_neuron_batches_over_cap": 0.027841797098517418
+        },
+        "restandardised": {
+          "rate_mean": 0.050217192620038986,
+          "sd_median": 0.002637975849211216,
+          "sd_p10": 0.0019840174354612827,
+          "sd_p90": 0.003661688417196274,
+          "room_under_cap_in_sd_median": 7.168781757354736,
+          "share_of_neuron_batches_over_cap": 1.9531249563442543e-05
+        }
+      }
+    },
+    "kn": {
+      "neurons_firing_per_token": 13.00899600982666,
+      "neurons_firing_per_token_cut_to_cap": 13.00899600982666,
+      "allowed_by_cap": 17.92,
+      "rate_mean": 0.05081639066338539,
+      "rate_median": 0.0518447570502758,
+      "rate_p90": 0.0574369952082634,
+      "rate_p99": 0.061368901282548904,
+      "rate_max": 0.06402217596769333,
+      "share_over_cap": 0.0,
+      "share_over_1.1x_cap": 0.0,
+      "share_over_1.25x_cap": 0.0,
+      "share_of_firing_above_cap": 0.0,
+      "share_never_firing": 0.0,
+      "batch_noise": {
+        "batches": 25,
+        "batch": 8,
+        "as_saved": {
+          "rate_mean": 0.051411282271146774,
+          "sd_median": 0.008199543692171574,
+          "sd_p10": 0.00574060482904315,
+          "sd_p90": 0.011042913421988487,
+          "room_under_cap_in_sd_median": 2.1644198894500732,
+          "share_of_neuron_batches_over_cap": 0.02437499910593033
+        },
+        "restandardised": {
+          "rate_mean": 0.051129620522260666,
+          "sd_median": 0.002479677088558674,
+          "sd_p10": 0.0019095694879069924,
+          "sd_p90": 0.0033430533949285746,
+          "room_under_cap_in_sd_median": 7.205770969390869,
+          "share_of_neuron_batches_over_cap": 1.9531249563442543e-05
+        }
+      }
+    }
+  }
+]
