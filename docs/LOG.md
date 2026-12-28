@@ -2724,3 +2724,38 @@ Qwen/Qwen3-1.7B layer 12, seed 0, 7% cap, 100M token-steps from the 16M-token ca
   it sees tokens, not meanings, and says nothing about what the second pass does to a neuron's meaning.
 - Page: the "closer" section now shows this run (third line on the full-run chart, tiles, a paragraph on what
   the design is and one on what it costs). `analysis/runs.json` has `kl_best`; `closer.best` in `data.js`.
+
+### 2026-12-28: what the second pass does, and a correction (06:30)
+
+No GPU run. `analysis/lateral_matrix.py` (new, written by the main session; an analysis script, it reads a
+checkpoint and the cache) reads the neuron-to-neuron matrix `S` of a `--lateral` checkpoint.
+
+- commands: `python analysis/lateral_matrix.py runs/kl_100M/lat_capctl --ckpt ckpt_trimmed.pt --cache ~/.cache/qkn/Qwen3-1.7B_L12 --out runs/lateral_matrix_kl_100M_lat_capctl.json`
+  (40 cached sequences, text the run trained on), and the same with `--seqs 20` and no `--out` on
+  `runs/kl_r5/lat`, `runs/kl_r5/lat_capctl` and the untrimmed 100M checkpoint.
+
+| Checkpoint | Entries negative (Q / K) | 99th pct of size | Entry against similarity of the two readings (correlation) | First guess, firing per token | First guess silenced | Final firing that is new |
+|---|---|---|---|---|---|---|
+| 10M, second pass (`kl_r5/lat`) | 72% / 59% | 0.12 / 0.11 | -0.34 / -0.28 | 17.1 / 16.3 | 14% / 12% | 11% / 9% |
+| 10M, second pass + controller | 60% / 52% | 0.14 / 0.15 | -0.53 / -0.49 | 17.1 / 16.5 | 11% / 8% | 14% / 14% |
+| 100M, second pass + controller, as trained | 53% / 51% | 0.34 / 0.33 | | 14.8 / 14.4 | 3% / 3% | 22% / 22% |
+| the same, trimmed to the cap | 53% / 51% | 0.34 / 0.33 | -0.64 / -0.62 | 14.1 / 14.0 | 3% / 3% | 23% / 22% |
+
+- **Correction.** The 06:25 entry's report text and the page said the learned adjustments are "mostly negative: a
+  neuron that fires tells similar neurons not to". That was read off the 10M screen and carried over without
+  checking the 100M checkpoint. In the full run about half of the entries are negative, and on text the second
+  pass silences 3% of the first guess while adding enough that 22% to 23% of the final firing is new. Report
+  (part 7) and page corrected in the same commit as this entry.
+- What holds at every length, and gets stronger: the sign of an entry follows the similarity of the two neurons'
+  read directions. Similar readings (cosine above 0.3) hold each other back (mean entry -0.08 / -0.09 at 100M),
+  opposite readings (below -0.3) push each other on (+0.27 / +0.27), unrelated ones do nothing on average. That
+  is the shape of the sparse-coding update (`S = I - W^T D`), which the training was free not to find.
+- What changed with length: the first guess became a sparser, more cautious pass (14 firing per token where the
+  final pass fires 17.5; both use the same bias), and the second pass does the recruiting. Entries are three
+  times as large as at 10M (largest 1.5 spreads of a neuron's input).
+- How concentrated: half of what a neuron receives on average text comes from 41 of the other 255 neurons
+  (80% from about 108). So "which neurons moved this one" has a few dozen answers, not two or three.
+- What this cannot show: whether the recruited firings are the ones that lower the KL; what a recruited firing
+  means for reading a neuron (its own read was under the threshold on that token). Counted on text the run
+  trained on. One run.
+- Tests: `tests/test_lateral_matrix.py` (4, toy states). 561 pass.

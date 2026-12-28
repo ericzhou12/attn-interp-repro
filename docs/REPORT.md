@@ -1,6 +1,6 @@
 # Report: query and key neurons on one layer of Qwen3-1.7B
 
-Last updated: 2026-12-28 06:25.
+Last updated: 2026-12-28 06:32.
 
 **Change of goal, 17:15.** The aim is now the lowest KL to the base model at the post's 7% cap, not a
 smaller layer. That work is in "Lowering the KL (the current goal)". The size figures below are relative to one layer's query and key matrices: the full
@@ -980,7 +980,7 @@ tested without training are marked):
 | Gentle end-to-end fine-tune of the output side (lr 5e-5, 1M tokens, from the 100M run) | next-token KL 0.00682 to 0.00676 | 1% better. With which neurons fire held fixed, there is nothing to gain. Shelved |
 | **Hidden layer + cap controller** | 0.210 / 0.0079 as trained; **0.213 trimmed to the cap, against 0.242** | **12% better with the cap enforced.** The two gains add up. Best 10M design so far |
 | Hidden layer four times as wide (4,096) | 0.223 / 0.0085, 15.9 firing | About 2% better than 1,024 at equal firing, at 2.3 times the size. Not worth it |
-| **Second pass in which neurons act on each other** (`--lateral`) | **0.223 / 0.0080**, 16.5 firing, 238% of the original size | **8% / 9% better at equal firing: the best single change.** Known as learned iterative sparse coding (2010). The matrix it learns is mostly inhibition |
+| **Second pass in which neurons act on each other** (`--lateral`) | **0.223 / 0.0080**, 16.5 firing, 238% of the original size | **8% / 9% better at equal firing: the best single change.** Known as learned iterative sparse coding (2010). At this length the matrix it learns is mostly inhibition; in the full run it is not (part 7) |
 | Second pass + hidden layer | 0.217 / 0.0081, 16.2 firing, 404% | 3% better again on attention-pattern KL, slightly worse on next-token KL. The two overlap |
 | **Second pass + cap controller** | 0.207 / 0.0073 as trained; **0.211 / 0.0074 trimmed to the cap, against 0.242 / 0.0088** | **13% / 16% better with the cap enforced: the best 10M design.** 238% of the original size. Its 100M run is part 7 |
 
@@ -997,9 +997,19 @@ finished 2026-12-28 05:57). Standardised inputs, a second pass, the cap controll
 
 What the second pass is: every neuron first makes a guess from its own read of the input, as before. Then
 each neuron's input is adjusted by a learned amount for every other neuron of its head that fired in the
-first guess, and the neurons fire again. Only the second firing is used. The learned adjustments are
-mostly negative: a neuron that fires tells similar neurons not to. This is one step of learned iterative
-sparse coding (LISTA, Gregor and LeCun 2010), a known method; using it for these neurons is new here.
+first guess, and the neurons fire again. Only the second firing is used. This is one step of learned
+iterative sparse coding (LISTA, Gregor and LeCun 2010), a known method; using it for these neurons is new
+here.
+
+What the adjustments turned out to be (`analysis/lateral_matrix.py`, trimmed checkpoint, 40 cached
+sequences). They follow the sparse-coding pattern: a neuron is pushed down when a neuron with a similar
+reading of the input fires, and pushed up when one with an opposite reading fires (correlation between an
+adjustment and the similarity of the two readings: -0.64 for queries, -0.62 for keys). About half of all
+adjustments are negative (53% / 51%). On text the second pass recruits far more than it silences: the first
+guess fires 14 neurons per token, the second pass silences 3% of those and adds others, so that 23% / 22%
+of the final firing was not in the first guess. Half of what a neuron receives comes from about 41 of the
+other 255 neurons. An earlier note here said the adjustments were mostly negative; that was true of the 10M
+screen (72% / 59% negative, 14% of the first guess silenced) and is not true of this run.
 
 - **20% better than the previous best on both numbers** (19.7% / 19.8%, both trimmed to the cap), and 38%
   better than the plain reproduction. Ahead at every check from the first (10M: 0.212 against 0.268) and
@@ -1018,7 +1028,10 @@ sparse coding (LISTA, Gregor and LeCun 2010), a known method; using it for these
   at each end of a link is unchanged, so the same neurons are being combined in a more tangled way.
 - **A neuron is harder to explain.** In the plain design a neuron fires when one weighted sum of the input
   passes a threshold. Here its input also depends on which of the other 255 neurons in its head fired
-  first. Nobody has read these neurons yet, so whether they still mean one thing each is open.
+  first, and for about a fifth of its firings that is what tipped it over the threshold. A first look at
+  what the neurons fire on (`analysis/explorer_stats.py`: the most common token is 7.5% of a typical
+  neuron's strongest firings, against 7.0% for both earlier runs; seven cards read from each) shows no
+  difference in kind, which is weak evidence. Whether they still mean one thing each is open.
 - **It fits the training text more.** On training text its next-token KL is 22% lower than on held-out
   text (attention-pattern KL 4.7% lower). The previous best had 17% and 4.8%, the plain run 10% and 2.8%.
   All runs re-read the same 16M tokens 6.25 times; a larger cache is the direct test and is queued.

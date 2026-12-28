@@ -1,0 +1,134 @@
+{
+ "run": "runs/kl_100M/lat_capctl",
+ "ckpt": "ckpt_trimmed.pt",
+ "sequences": 40,
+ "unseen": false,
+ "query": {
+  "matrix": {
+   "neurons_per_head": 256,
+   "heads": 16,
+   "share_negative": 0.528921568627451,
+   "mean": 0.008242844344061626,
+   "abs_median": 0.03239968232810497,
+   "abs_p90": 0.12379029318690299,
+   "abs_p99": 0.3360958275198934,
+   "abs_max": 1.5114134550094604,
+   "diagonal_mean": -0.751260545624973,
+   "diagonal_share_negative": 1.0,
+   "by_similarity": {
+    "read": {
+     "correlation": -0.6419532017123647,
+     "similar": {
+      "pairs": 13790,
+      "mean_entry": -0.08315589643274215,
+      "share_negative": 0.9490210297316897
+     },
+     "unrelated": {
+      "pairs": 613572,
+      "mean_entry": -0.0028639834219049256,
+      "share_negative": 0.5225971850084423
+     },
+     "opposed": {
+      "pairs": 15772,
+      "mean_entry": 0.2669098314055022,
+      "share_negative": 0.03423788993152422
+     }
+    },
+    "write": {
+     "correlation": -0.4677064222922755,
+     "similar": {
+      "pairs": 289916,
+      "mean_entry": -0.037546540278785435,
+      "share_negative": 0.7869141406476359
+     },
+     "unrelated": {
+      "pairs": 305784,
+      "mean_entry": 0.03202195968535223,
+      "share_negative": 0.34375245271171806
+     },
+     "opposed": {
+      "pairs": 10548,
+      "mean_entry": 0.17665807910893036,
+      "share_negative": 0.10229427379598029
+     }
+    }
+   }
+  },
+  "text": {
+   "tokens": 39680,
+   "first_guess_firing_per_token": 14.087306262600807,
+   "final_firing_per_token": 17.694591103830646,
+   "share_of_first_guess_silenced": 0.02838686550796543,
+   "share_of_final_firing_new": 0.226463515656392,
+   "mean_shift": 0.04284015095788251,
+   "mean_abs_shift": 0.2958298541126667,
+   "spread_of_second_read_median": 1.009870239514696,
+   "senders_for_half_median": 41.0,
+   "senders_for_80pct_median": 107.0
+  }
+ },
+ "key": {
+  "matrix": {
+   "neurons_per_head": 256,
+   "heads": 8,
+   "share_negative": 0.5135091145833334,
+   "mean": 0.00707557534550143,
+   "abs_median": 0.027175352908670902,
+   "abs_p90": 0.11140637993812574,
+   "abs_p99": 0.3306952634453771,
+   "abs_max": 1.2440906763076782,
+   "diagonal_mean": -0.7630659579913299,
+   "diagonal_share_negative": 1.0,
+   "by_similarity": {
+    "read": {
+     "correlation": -0.6214179947112292,
+     "similar": {
+      "pairs": 4170,
+      "mean_entry": -0.0900062043830162,
+      "share_negative": 0.8899280575539569
+     },
+     "unrelated": {
+      "pairs": 349154,
+      "mean_entry": 0.0011834374466058082,
+      "share_negative": 0.4912330948521283
+     },
+     "opposed": {
+      "pairs": 3900,
+      "mean_entry": 0.2720070641014116,
+      "share_negative": 0.062051282051282054
+     }
+    },
+    "write": {
+     "correlation": -0.5622826560536579,
+     "similar": {
+      "pairs": 67618,
+      "mean_entry": -0.058953504631989596,
+      "share_negative": 0.8425862935904641
+     },
+     "unrelated": {
+      "pairs": 218302,
+      "mean_entry": 0.0213145101103377,
+      "share_negative": 0.34442194757720956
+     },
+     "opposed": {
+      "pairs": 5370,
+      "mean_entry": 0.24106672318700562,
+      "share_negative": 0.04711359404096834
+     }
+    }
+   }
+  },
+  "text": {
+   "tokens": 39680,
+   "first_guess_firing_per_token": 13.964695690524193,
+   "final_firing_per_token": 17.54305380544355,
+   "share_of_first_guess_silenced": 0.026275712826190567,
+   "share_of_final_firing_new": 0.2248918855487122,
+   "mean_shift": 0.031172493404720156,
+   "mean_abs_shift": 0.24558835436290527,
+   "spread_of_second_read_median": 1.0058785146295135,
+   "senders_for_half_median": 41.0,
+   "senders_for_80pct_median": 109.0
+  }
+ }
+}
