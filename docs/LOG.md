@@ -1998,3 +1998,44 @@ next-token KL, the number that says how much the rebuilt layer changes the model
   0.10 for all terms together, because the two local terms are 30 to 40 times larger in value. So the screens will
   vary `--w-e2e` and include a run with the local terms off.
 - Not tested: MPS, memory and speed there, more than one real step, `--train all` on the real model.
+
+### 2026-12-27: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/kl_r3/obias --out-bias`
+- variant: obias (256 neurons/head, full encoder W, trained output offset); neuron params 212.7% of native Q+K (13381632 stored, 13381632 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.01235, kl_attn_pattern 0.3421, attn_output_nmse 0.1862, q_neurons_active_per_token 12.21, k_neurons_active_per_token 11.67, q_dead_fraction 0, k_dead_fraction 0
+- results: `runs/kl_r3/obias/results.json`
+
+### 2026-12-27: reading of the two constant-vector screens (23:00)
+
+The `--out-bias` runs of `runs/kl_r3` (entries above), each against the same design without it. 10M token-steps,
+seed 0, 7% cap; attention-pattern KL / next-token KL; firing = mean of query and key neurons per token.
+
+| Design | without | with the constant vector | change | firing (without / with) |
+|---|---|---|---|---|
+| plain | 0.3791 / 0.01406 | 0.3421 / 0.01235 | -9.8% / -12.2% | 11.9 / 11.9 |
+| standardised (`--pin qk`) | 0.2673 / 0.00958 | 0.2760 / 0.00980 | +3.3% / +2.3% | 16.7 / 16.7 |
+
+- Both pairs fire the same number of neurons, so these are like-for-like and need no correction by the
+  firing-count line.
+- The starting KL is as predicted: 1.737 plain (1.770 measured by `analysis/constant_part.py`) and 2.166
+  standardised (2.215), against 4.69 and 4.84 without the constant.
+- The constant barely moves in training: its length per head goes from 22.2 to 21.9 (queries) and 13.6 to 13.3
+  (keys), and its direction stays at cosine 0.99 to its starting value. AdamW's step does not scale with a
+  parameter's size, and 1,220 steps at 6e-4 cannot move a vector of length 22 far. So what was tested is close to
+  "a fixed constant, set before training".
+- What the constant changes inside (`python analysis/constant_part.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --runs runs/kl_r3/obias runs/kl_r3/pin_qk_obias runs/cost_r1/n256 runs/kl_r2/pin_qk --docs 24 --out runs/constant_part_obias.json`,
+  CPU): with it, the rebuilt query and key vectors are much closer to the original ones after the per-head
+  norm. Mean cosine 0.74 (queries) / 0.94 (keys) for the plain design, against 0.38 / 0.41 without; 0.77 / 0.93
+  for the standardised design, against 0.44 / 0.44. So the same attention patterns are reached by a different
+  route: without the constant the neurons get the patterns roughly right with vectors that do not resemble
+  the originals.
+- Adding the measured leftover constant to these checkpoints makes them worse (0.3421 to 0.76, 0.2760 to 0.49),
+  as it did for runs trained without one. So "what is still missing as a constant" is not a recipe for a better
+  constant.
+- Reading: the constant is worth about 10% to the plain design and nothing to the standardised one, which is the
+  better design by far (0.267 against 0.342). It does not lower the best KL. It is a changed design in any case
+  (one always-on vector per head). What this cannot show: whether a constant that is free to move (its own,
+  larger learning rate) would do better, and whether the picture changes over a 100M run. Neither is queued; the
+  repeated-text test and the end-to-end stage look like larger levers.
