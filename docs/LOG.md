@@ -1822,3 +1822,48 @@ on 200 cached sequences (198,400 tokens at positions 32 and later) that a short 
 - command: `bash scripts/train_guarded.sh runs/kl_100M/pin_qk --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --lr 6e-4 --pin qk`
 - One change from seed 0's 100M run (0.2531 / 0.00879): `--pin qk`. Same seed, cap, learning rate, data and
   schedule. The post's row is 0.200 / 0.0062. Its own entry follows when it finishes.
+
+### 2026-12-27: the constant part of the query and key vectors (21:00)
+
+New script `analysis/constant_part.py` (CPU; the model is loaded up to layer 12 only). Its attention-pattern KLs
+"as saved" reproduce the stored evaluations exactly (4.6930, 0.3791, 4.8358, 0.2673, 0.2531), so the CPU path
+agrees with the training-time evaluation.
+
+- command: `python analysis/constant_part.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --runs runs/cost_r1/n256:ckpt_init.pt runs/cost_r1/n256 runs/kl_r2/pin_qk:ckpt_init.pt runs/kl_r2/pin_qk runs/Qwen3-1.7B_L12_cap0.07_seed0 --docs 24 --out runs/constant_part.json`
+- model and data: Qwen/Qwen3-1.7B layer 12; vector statistics on 100 cached sequences spread over the cache
+  (positions 32 and later), KLs on the 24 held-out documents.
+
+Background: Qwen3 normalises each head's query and key vector (a per-head RMS norm) before the dot product, so only
+direction counts. The neuron module has no constant term, and a neuron capped at 7% cannot carry one.
+
+| Measure | Queries | Keys |
+|---|---|---|
+| Original vectors after the norm: share of the second moment that is the head's mean vector | 50.3% (heads 36 to 63) | 81.6% (heads 74 to 94) |
+| Baseline after 100M: mean cosine between neuron vectors and original vectors, after the norm | 0.44 | 0.39 |
+| Baseline after 100M: share of the difference that is one constant vector per head | 67.0% | 84.6% |
+| `--pin qk` after 10M: mean cosine / constant share of the difference | 0.44 / 64.9% | 0.44 / 84.5% |
+
+| Checkpoint | KL as saved | + constant on queries | + constant on keys | + constant on both |
+|---|---|---|---|---|
+| baseline, start of training | 4.6930 | 2.7653 | 4.0599 | **1.7700** |
+| `--pin qk`, start of training | 4.8358 | 3.1574 | 3.8625 | **2.2154** |
+| baseline, 10M | 0.3791 | 2.1432 | 1.0872 | 2.2140 |
+| `--pin qk`, 10M | 0.2673 | 2.1470 | 1.6205 | 2.5086 |
+| baseline, 100M (seed 0) | 0.2531 | 1.8482 | 0.7526 | 2.1613 |
+
+The constant added is the average of (original vector minus neuron vector) over the cached tokens, per head.
+
+- **Half of each head's query vector and four fifths of its key vector is one constant.** The trained neurons
+  do not reproduce it: their vectors point, on average, 64 to 67 degrees away from the original ones (cosine 0.39 to
+  0.44), and most of that difference is a single constant vector per head.
+- **Training starts worse than uniform attention (4.69 against 3.05), and the missing constant is most of the
+  reason**: adding it takes the starting KL to 1.77 with no training.
+- **Adding it to a trained checkpoint makes things worse** (0.2531 to 2.16). That is expected and is not a test of
+  the idea: those neurons were trained without a constant and found another way to set each head's default
+  pattern and sharpness. What that other way costs them is unknown.
+- What this cannot show: whether training with a constant ends at a lower KL. The neurons reach 0.25 without it.
+  A constant output vector is a standard part of sparse autoencoders and transcoders (the decoder bias); it is
+  not part of this module. It would be one always-on vector per head (128 numbers), outside the firing cap, so a
+  run with it is a changed design and has to be labelled so.
+- Next: an off-by-default `--out-bias` option (in progress, an Opus 5.6 agent in its own worktree), then 10M
+  screens with and without it.
