@@ -179,7 +179,7 @@ with the weight matrices (`--lr-mat`) and is counted in the size (25.0% of nativ
 neurons per head). The bias calibration finds the bias and the second pass's statistics together, for a non-zero `S`
 too. A saved pinned module keeps the second pass folded into `W`, `S` and `b`, and the first pass's own scale and
 offset per neuron as two buffers (`lat_scale`, `lat_shift`). It does not combine with `--enc-rank`, `--act jump`,
-`--fix-norm` or `--experts`. `firing_rates.py` counts the second pass but refuses `--trim`; `reader_health.py`,
+`--fix-norm` or `--experts`. `firing_rates.py` counts the second pass, and its `--trim` repeats the cut until no neuron is over the cap; `reader_health.py`,
 `compress_posthoc.py` and `reading_path.py --full` refuse such checkpoints.
 
 `finetune_e2e.py RUN_DIR --cache DIR --out OUT_DIR` continues a finished run with an end-to-end loss: the KL between

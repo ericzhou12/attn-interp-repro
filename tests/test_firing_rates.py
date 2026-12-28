@@ -119,3 +119,17 @@ def test_histogram_bins_rates_in_units_of_the_cap_toy():
     assert h["counts"][0] == 1 and h["counts"][2] == 1 and h["counts"][9] == 1 and h["counts"][10] == 1
     assert h["counts"][19] == 1 and h["counts"][20] == 1 and h["counts"][29] == 2
     assert summary(rate, cap=0.10)["histogram"] == h
+
+
+def test_trimmed_bias_repeats_the_cut_for_two_pass_neurons_toy():
+    # six neurons that inhibit and excite each other through S: one cut moves the others, so it has to repeat
+    g = torch.Generator().manual_seed(5)
+    h = torch.randn(4, 80, 6, generator=g).numpy().astype(np.float32)
+    cache = FakeCache(h)
+    state = {"W": torch.eye(6)[None], "b": torch.full((1, 6), -0.3), "S": 0.4 * torch.randn(1, 6, 6, generator=g),
+             "lat_scale": torch.ones(1, 6), "lat_shift": torch.zeros(1, 6)}
+    rate, n = rates(state, cache, [0, 1, 2, 3], skip=0)
+    b = trimmed_bias(state, cache, [0, 1, 2, 3], rate, cap=0.2, skip=0)
+    after, _ = rates({**state, "b": b}, cache, [0, 1, 2, 3], skip=0)
+    assert (rate > 0.2).any() and (after <= 0.2 + 1e-6).all()
+    assert (b <= state["b"]).all() and (after > 0.18).all()      # cut back to the cap, not far below it

@@ -24,6 +24,8 @@ is what --pin does during training.
 has its bias lowered until it fires on exactly the cap's share of the counted tokens, so that the 7% rule
 holds for each neuron and not only on average. The rates are then counted again on other sequences. The
 trimmed checkpoint is evaluated like any other (for example with analysis/seen_vs_unseen.py --ckpt NAME).
+For neurons that fire in two passes (--lateral) a neuron's bias also moves the others, so the cut is repeated
+until no neuron is over the cap on the counted tokens.
 
 Needs the cache and the checkpoint only, not the model, so it runs on the CPU while the GPU trains.
 """
@@ -101,7 +103,7 @@ def trimmed_bias(state: dict, cache, rows, rate: torch.Tensor, cap: float, skip:
     if "W" not in state or "u_shift" in state:
         raise SystemExit("--trim supports full-reader relu checkpoints only")
     if "S" in state:  # a neuron's bias also sets its first pass, which moves the other neurons' second read
-        raise SystemExit("--trim does not support checkpoints whose neurons fire in two passes (train.py --lateral)")
+        return trimmed_bias_coupled(state, cache, rows, cap, skip, chunk)
     W, b = state["W"].float(), state["b"].float().clone()
     over = (rate > cap).nonzero()                               # (k, 2): head, neuron
     if len(over) == 0:
@@ -121,6 +123,31 @@ def trimmed_bias(state: dict, cache, rows, rate: torch.Tensor, cap: float, skip:
     allowed = int(cap * len(u))                                 # tokens the neuron may fire on
     cut = u.kthvalue(len(u) - allowed, dim=0).values            # fires where u > cut: exactly `allowed` tokens
     b[over[:, 0], over[:, 1]] = torch.minimum(b[over[:, 0], over[:, 1]], -cut)
+    return b
+
+
+@torch.no_grad()
+def trimmed_bias_coupled(state: dict, cache, rows, cap: float, skip: int = SKIP, chunk: int = 4,
+                         max_rounds: int = 40, step: float = 0.5) -> torch.Tensor:
+    """trimmed_bias for neurons that fire in more than one pass (train.py --lateral). There a neuron's bias also
+    sets its first guess, which moves the other neurons' final read, so one cut is not enough: each round lowers the
+    bias of every neuron still over ``cap`` by ``step`` of what would bring its final value to the cap if nothing
+    else moved (the whole of it once that is tiny), then counts again. Taking part of the cut keeps neurons that
+    pull on each other from being cut far below the cap. It stops when no neuron is over the cap on these
+    sequences, or after ``max_rounds``."""
+    state = {k: v.float() for k, v in state.items()}
+    b = state["b"].clone()
+    for _ in range(max_rounds):
+        cur = {**state, "b": b}
+        rate, n = rates(cur, cache, rows, skip, chunk)
+        over = (rate > cap).nonzero()                           # (k, 2): head, neuron
+        if len(over) == 0:
+            break
+        pre = torch.cat([signal(cur, cache.read(rows[i:i + chunk])[:, skip:].float().flatten(0, 1))[:, over[:, 0], over[:, 1]]
+                         for i in range(0, len(rows), chunk)]) + b[over[:, 0], over[:, 1]]   # (tokens, k), final value
+        cut = pre.kthvalue(len(pre) - int(cap * len(pre)), dim=0).values   # fires where pre > cut: the allowed count
+        cut = cut.clamp(min=0)
+        b[over[:, 0], over[:, 1]] -= torch.where(cut > 1e-4, step * cut, cut)
     return b
 
 
