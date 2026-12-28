@@ -2766,3 +2766,56 @@ checkpoint and the cache) reads the neuron-to-neuron matrix `S` of a `--lateral`
   activation. So the recruited firings are near misses that the context tips over, and they are weak. This is the
   first evidence that a two-pass neuron still fires on what its own read points at; it does not show that the
   near misses are the same kind of token as the clear firings. 5 tests in `tests/test_lateral_matrix.py`; 562 pass.
+
+### 2026-12-28: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --out runs/kl_100M/pin_qk_lr1.2e-3 --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --lr 1.2e-3 --pin qk`
+- variant: pinqk (256 neurons/head, full encoder W); neuron params 212.6% of native Q+K (13378560 stored, 13378560 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 100.00M training tokens (6.25 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.006617, kl_attn_pattern 0.1907, attn_output_nmse 0.1042, q_neurons_active_per_token 16.87, k_neurons_active_per_token 16.69, q_dead_fraction 0, k_dead_fraction 0
+- results: `runs/kl_100M/pin_qk_lr1.2e-3/results.json`
+
+### 2026-12-28: the matched control for the best run, and what it attributes (07:57)
+
+The control's own entry is above (`runs/kl_100M/pin_qk_lr1.2e-3`, 06:12 to 07:50, ran to the end, no early
+stop). It is the earlier best design (inputs standardised on both sides) with one change: learning rate 1.2e-3
+in place of 6e-4. No second pass, no controller. Same seed, cache, length, cap and held-out documents as the
+other two runs. Qwen/Qwen3-1.7B layer 12, seed 0, 7% cap, 100M token-steps.
+
+| Run (100M token-steps), every neuron trimmed to the cap | Attention-pattern KL | Next-token KL | Firing Q / K per token | Size |
+|---|---|---|---|---|
+| standardised, lr 6e-4 (`runs/kl_100M/pin_qk`) | 0.1959 | 0.00683 | 16.6 / 16.2 | 213% |
+| **standardised, lr 1.2e-3 (the control)** | **0.1909** | **0.00662** | 16.6 / 16.3 | 213% |
+| second pass + controller, lr 1.2e-3 (`runs/kl_100M/lat_capctl`) | 0.1573 | 0.00548 | 17.5 / 17.5 | 238% |
+
+- commands: `python analysis/firing_rates.py runs/kl_100M/pin_qk_lr1.2e-3 --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seqs 200 --trim ckpt_trimmed.pt --out runs/firing_rates_kl_100M_pin_qk_lr1.2e-3.json`
+  (CPU), `python analysis/seen_vs_unseen.py runs/kl_100M/pin_qk_lr1.2e-3 --cache ~/.cache/qkn/Qwen3-1.7B_L12 --ckpt ckpt_trimmed.pt --groups 4 --out runs/kl_100M/pin_qk_lr1.2e-3/trimmed_eval.json`
+  (GPU).
+- The cap. As trained (penalty, no controller) 12% of query and 4% of key neurons are a little over 7%, largest
+  7.8%. Trimming lowered 500 query and 88 key biases and changed almost nothing: 0.1907 / 0.00662 as trained,
+  0.1909 / 0.00662 trimmed. On 200 other sequences the trimmed layer fires 16.6 / 16.3 per token.
+- **The learning rate alone: -2.5% / -3.1%** (0.1959 to 0.1909, 0.00683 to 0.00662), at the same firing as the
+  lr 6e-4 run (16.6 / 16.2), so no firing correction is needed.
+- **The second pass with the controller, at the same learning rate: -17.6% / -17.3%** (0.1909 to 0.1573,
+  0.00662 to 0.00548). It fires 5% / 8% more neurons per token than the control, both inside the cap; the
+  firing-count line (exponent -0.47 at 100M) puts that at about 3 points, leaving about 15% at equal firing.
+  So nearly all of the 20% over the earlier best is the design and not the learning rate.
+- The learning-rate gain shrinks with length. Control against the lr 6e-4 run, attention-pattern KL at each
+  eval of the two 100M runs: -8.5% at 10M, -5.7% at 20M, -4.4% at 30M, -2.9% at 50M, -2.1% at 70M, -2.5% at
+  100M. (The 10M screens said -9.5%.) A higher rate gets there sooner and ends in nearly the same place.
+- The design gain grows with length. Second pass + controller against the control, as trained: -13.4% at 10M,
+  -15.9% at 20M, -16.8% at 50M, -17.3% at 80M, -18.9% at 100M (as trained it fires 8% more per token; the
+  trimmed comparison above is the one that counts).
+- Training text against held-out text for the control: attention-pattern KL 4.8% lower on training text
+  (0.1817 against 0.1909, four groups of 24 sequences, range 0.1756 to 0.1858), next-token KL 17% lower
+  (0.00550 against 0.00662). The lr 6e-4 run had 4.8% and 17%; the second-pass run has 4.7% and 22%. So the
+  larger next-token gap of the best run comes with the design, not with the learning rate.
+- What this cannot show: the second pass and the controller apart at this length (at 10M: second pass alone
+  8% / 9%, controller alone 4% once trimmed, together 13% / 16%). One seed for every row.
+- Decision, logged because it changes the queue: the planned 10M screen of the best design at lr 2.4e-3 is
+  dropped. The two screens that pointed to a higher rate were 10M runs, and this control shows a gain of 9.5%
+  at 10M becomes 2.5% at 100M. Another doubling is the same knob again and would pay less. The GPU goes to the
+  larger cache instead (next entry when it finishes).
+- Started at 07:54: `caffeinate -s -i python cache_acts.py --tokens 32e6 --out ~/.cache/qkn/Qwen3-1.7B_L12_32M`
+  (extends a copy of the 16M-token cache to 32M tokens; the first 16M are checked against the dataset stream
+  before new sequences are added; the 24 held-out documents are the same and come before any training text).

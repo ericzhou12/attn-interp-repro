@@ -1,0 +1,32 @@
+{
+  "run": "runs/kl_100M/pin_qk_lr1.2e-3",
+  "ckpt": "ckpt_trimmed.pt",
+  "sequences_per_group": 24,
+  "unseen": {
+    "kl_attn_pattern": 0.19090546295046806,
+    "kl_next_token": 0.006619453468980889,
+    "attn_output_nmse": 0.10428721892337005
+  },
+  "seen": [
+    {
+      "kl_attn_pattern": 0.17559513946374258,
+      "kl_next_token": 0.004964314071306338,
+      "attn_output_nmse": 0.097447095438838
+    },
+    {
+      "kl_attn_pattern": 0.18146585673093796,
+      "kl_next_token": 0.005891915022705992,
+      "attn_output_nmse": 0.09747114839653175
+    },
+    {
+      "kl_attn_pattern": 0.18394138291478157,
+      "kl_next_token": 0.005682951499087115,
+      "attn_output_nmse": 0.09720334472755592
+    },
+    {
+      "kl_attn_pattern": 0.18580957129597664,
+      "kl_next_token": 0.005451967512878279,
+      "attn_output_nmse": 0.09880563927193482
+    }
+  ]
+}

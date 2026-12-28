@@ -1,6 +1,6 @@
 # Report: query and key neurons on one layer of Qwen3-1.7B
 
-Last updated: 2026-12-28 06:36.
+Last updated: 2026-12-28 07:57.
 
 **Change of goal, 17:15.** The aim is now the lowest KL to the base model at the post's 7% cap, not a
 smaller layer. That work is in "Lowering the KL (the current goal)". The size figures below are relative to one layer's query and key matrices: the full
@@ -16,8 +16,9 @@ Every number below is from the real Qwen3-1.7B weights unless it is marked toy.
   reproduction (0.253 / 0.0088). The post's row is 0.200 / 0.0062, on its own text and recipe. Three
   things changed from the previous best: the neurons fire in two passes (in the second, each neuron's
   input is adjusted by what the other neurons of its head did in the first), a controller holds every
-  neuron at the cap, and the learning rate is doubled. A matched run that separates the learning rate
-  from the other two is on the GPU until about 07:50. The cost: the layer is 238% of the original query
+  neuron at the cap, and the learning rate is doubled. A matched run with only the learning rate doubled
+  gives 0.191 / 0.0066, so the learning rate is worth 2.5% / 3.1% and the second pass with the controller
+  17.6% / 17.3% on top of it (about 15% at equal firing). The cost: the layer is 238% of the original query
   and key size (213% before), each strong attention link is spread over more neuron pairs (434 against
   354), and it fits the training text more closely than held-out text. See "Lowering the KL", part 7.
 - **The previous best, 0.196 / 0.0068,** changes one thing from the plain reproduction: each neuron's
@@ -122,7 +123,8 @@ Every number below is from the real Qwen3-1.7B weights unless it is marked toy.
 | Seven screens on top of the standardised design (10M each) | **Done.** Twice the learning rate is 9.5% / 8.6% better at equal firing (0.242 / 0.0088), and batch 2 with it 12% / 12% (0.237 / 0.0085). Half the rate is 15% worse. Muon +3%, output weight and the constant vector no help |
 | Larger changes (wider layer, end-to-end fine-tune, hidden-layer encoder, router over neuron blocks, cap controller, second pass) | **Screens done** (10M each). A second pass among the neurons is the best single change (8% / 9%); with the cap controller 13% / 16%. A hidden layer helps less for more size; a wider layer, a router over blocks and an end-to-end fine-tune do not help. Table in "Lowering the KL", part 6 |
 | Second pass + cap controller at 100M token-steps | **Done: 0.157 / 0.0055 with the cap enforced** (0.155 / 0.0054 as trained), 20% better than the standardised design and 38% better than the plain one. Every head improves 18% to 25%. Costs: 238% size, 434 pairs per strong link against 354, a larger gap between training and held-out text |
-| Matched control for that run (standardised design at the same learning rate, 100M) | Running since 06:12, ends about 07:50 |
+| Matched control for that run (standardised design at the same learning rate, 100M) | **Done: 0.191 / 0.0066.** The learning rate alone is worth 2.5% / 3.1% at this length (9.5% at 10M); the second pass with the controller is 17.6% / 17.3% better than the control |
+| Larger cache (32M tokens in place of 16M), then the best design on it | Cache being extended since 07:54, about 100 minutes; the run after it takes 2 hours |
 | A per-head sharpness correction | **Done, no gain.** The best scale is exactly 1.0 for every head |
 | End-to-end fine-tuning stage (`finetune_e2e.py`) | **Done, no gain.** A gentle fine-tune of the output side moved next-token KL by 1%; a faster one made both numbers worse. Shelved |
 | Which heads the standardised run improves | **Done.** All 16, by 20% to 29% |
@@ -991,6 +993,7 @@ finished 2026-12-28 05:57). Standardised inputs, a second pass, the cap controll
 |---|---|---|---|---|
 | Plain reproduction | 0.253 | 0.0088 | 13.0 / 12.9 | 213% |
 | Standardised (part 3), trimmed to the cap | 0.196 | 0.0068 | 16.6 / 16.2 | 213% |
+| The same at learning rate 1.2e-3 (the matched control), trimmed to the cap | 0.191 | 0.0066 | 16.6 / 16.3 | 213% |
 | Second pass + controller, as trained | 0.155 | 0.0054 | 18.2 / 18.1 | 238% |
 | **The same, every neuron trimmed to the cap** | **0.157** | **0.0055** | 17.5 / 17.5 | 238% |
 | The post's row | 0.200 | 0.0062 | not given here | 213% |
@@ -1017,11 +1020,20 @@ screen (72% / 59% negative, 14% of the first guess silenced) and is not true of 
 - **20% better than the previous best on both numbers** (19.7% / 19.8%, both trimmed to the cap), and 38%
   better than the plain reproduction. Ahead at every check from the first (10M: 0.212 against 0.268) and
   still falling at the end (0.1571 to 0.1547 over the last 10M).
+- **The gain is the design, not the learning rate.** The matched control (`runs/kl_100M/pin_qk_lr1.2e-3`,
+  finished 2026-12-28 07:50) is the previous best with the learning rate doubled and nothing else changed.
+  It ends at 0.1909 / 0.00662 trimmed: 2.5% / 3.1% better than the previous best, at the same firing. The
+  second pass with the controller is 17.6% / 17.3% better than the control (about 15% at equal firing).
+  The two gains behave differently over a run. The learning-rate gain shrinks: 8.5% at the 10M check, 4.4% at
+  30M, 2.5% at the end, so a higher rate gets there sooner and ends in nearly the same place. The design gain
+  grows: 13% at 10M, 17% at 50M, 19% at the end (as trained). Because of the first, the planned screen of a
+  further doubled rate was dropped.
 - **The cap needs enforcing afterwards.** As trained, the controller leaves most neurons slightly over 7%
   (median 7.10% / 6.95%, largest 8.6%), firing 18.2 per token where 17.9 are allowed. Lowering 3,442
   thresholds until no neuron is over the cap costs 1.7% (0.1547 to 0.1573). Only the trimmed row counts.
 - **Most of the gain is at equal firing.** The trimmed layer fires 6% more neurons per token than the
-  previous best, both within the cap. By the firing-count line that explains about 3 of the 20 points.
+  previous best and the control, all within the cap. By the firing-count line that explains about 3 of the
+  20 points.
 - **Every head improves, by 18% to 25%,** and the spread over attention rows keeps its shape.
 - **The model is intact:** next-token KL 0.0055 is a twelfth of what deleting this layer's attention
   costs (0.0625).
@@ -1036,10 +1048,13 @@ screen (72% / 59% negative, 14% of the first guess silenced) and is not true of 
   neuron's strongest firings, against 7.0% for both earlier runs; seven cards read from each) shows no
   difference in kind, which is weak evidence. Whether they still mean one thing each is open.
 - **It fits the training text more.** On training text its next-token KL is 22% lower than on held-out
-  text (attention-pattern KL 4.7% lower). The previous best had 17% and 4.8%, the plain run 10% and 2.8%.
-  All runs re-read the same 16M tokens 6.25 times; a larger cache is the direct test and is queued.
-- **What this cannot show.** Which of the three changes did the work at this length: the matched control
-  (the previous best at learning rate 1.2e-3) is running and ends about 07:50. One seed. And "below the
+  text (attention-pattern KL 4.7% lower). The previous best had 17% and 4.8%, the control the same 17% and
+  4.8%, the plain run 10% and 2.8%. So the larger gap comes with the second pass and controller, not with the
+  learning rate. All runs re-read the same 16M tokens 6.25 times; a cache twice the size is the direct test
+  and is being built (started 2026-12-28 07:54).
+- **What this cannot show.** The second pass and the controller apart at this length: the control
+  separates only the learning rate. At 10M the second pass alone gave 8% / 9%, the controller alone 4% once
+  trimmed, and both 13% / 16% (part 6). One seed for every row. And "below the
   post's row" is not a like-for-like claim: the post's numbers are from its own held-out text and a
   smaller, single-pass design.
 
