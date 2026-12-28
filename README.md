@@ -70,7 +70,7 @@ Checked on the real Qwen3-1.7B weights (Apple MPS, float32), all logged in `docs
   worse than the full design. The same reader with the projection trained does not train properly
   (0.492 / 0.0187, with dead key neurons). See `docs/REPORT.md`, "Cutting the cost".
 
-Checked only on tiny randomly initialised Qwen3 and Qwen3.5 models (477 tests, `bash scripts/check.sh`;
+Checked only on tiny randomly initialised Qwen3 and Qwen3.5 models (495 tests, `bash scripts/check.sh`;
 toy, they say nothing about real models):
 
 - The hand-written attention forward pass matches the library's output.
@@ -121,6 +121,9 @@ PYTORCH_ENABLE_MPS_FALLBACK=1 caffeinate -i .venv/bin/python train.py --cache ~/
 
 Each run appends an entry to `docs/LOG.md` and writes `results.json` (metrics at every evaluation) to its folder under `runs/`.
 Use `--rate-cap 0.05` for the post's second row.
+`--rate-cap-k` gives the key neurons their own cap, and `--rate-cap` then caps the query neurons only (run folder suffix
+`_capk0.042` and so on); the bias calibration, the penalty, `--cap-mode control`, `finetune_e2e.py --train all` and the
+analysis scripts all use it for the key side, to test whether the firing allowance is better spent on one side than the other.
 Cheaper variants take `--neurons-per-head 192`, `--enc-rank 128` and `--freeze-proj` (combinable); the default run folder gets a suffix such as `_n192_r128_frozenP`, and `results.json` records `param_budget`, `total_params` and `trainable_params`. Multiples of 256 such as `--neurons-per-head 512 --enc-rank 128` spend the factored savings on more neurons (several ICA bases per head).
 
 `--out-bias` adds one trained constant vector per head to the neurons' output, for queries and for keys (off by default;

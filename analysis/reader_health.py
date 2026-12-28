@@ -33,7 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from qkn.attn import attn_forward, block_inputs, get_attn, pattern_kl  # noqa: E402
 from qkn.cache import ActCache  # noqa: E402
-from qkn.neurons import rate_cap_penalty, refuse_experts, refuse_hidden  # noqa: E402
+from qkn.neurons import key_cap, rate_cap_penalty, refuse_experts, refuse_hidden  # noqa: E402
 from train import build_from_args  # noqa: E402
 
 SKIP = 32  # query positions left out of the pattern KL, as in qkn.metrics.evaluate
@@ -182,7 +182,7 @@ def common_share(d: torch.Tensor) -> torch.Tensor:
 def one_probe(attn, cache: ActCache, pos, mods: dict, full: dict, args: dict, n_steps: int, seed: int) -> tuple:
     """Adam updates at fixed weights from n_steps training batches: {"all": with the rate penalty, "fit": without}
     -> side -> parameter -> update, and the mean ratio of penalty to fit gradient norm."""
-    cap, w_rate, w_out = args["rate_cap"], args["w_rate"], args["w_out"]
+    cap, cap_k, w_rate, w_out = args["rate_cap"], key_cap(args), args["w_rate"], args["w_out"]
     opt = {t: {s: {} for s in mods} for t in ("all", "fit")}
     ratio = {s: {} for s in mods}
     for h in cache.shuffled(args["batch"], n_steps, seed):
@@ -191,7 +191,7 @@ def one_probe(attn, cache: ActCache, pos, mods: dict, full: dict, args: dict, n_
             out_n, lp_n = attn_forward(attn, h, pos)
         out_s, lp_s = attn_forward(attn, h, pos, full["q"], full["k"])
         fit = pattern_kl(lp_n, lp_s).mean() + w_out * F.mse_loss(out_s, out_n) / out_n.var()
-        pen = w_rate * (rate_cap_penalty(full["q"].last_pre, cap) + rate_cap_penalty(full["k"].last_pre, cap))
+        pen = w_rate * (rate_cap_penalty(full["q"].last_pre, cap) + rate_cap_penalty(full["k"].last_pre, cap_k))
         Ws = [full[s].W for s in mods]
         g_pen = torch.autograd.grad(pen, Ws, retain_graph=True)
         g_fit = torch.autograd.grad(fit, Ws)
@@ -226,7 +226,8 @@ def step_stats(attn, cache: ActCache, pos, mods: dict, args: dict, n_steps: int,
             fit += w * (rows.mean() + args["w_out"] * F.mse_loss(out, out_n) / out_n.var()).item()
             for s in mods:
                 pre[s].append(full[s].last_pre)
-        pen = sum(rate_cap_penalty(torch.cat(pre[s]), args["rate_cap"]).item() for s in mods)
+        caps = {"q": args["rate_cap"], "k": key_cap(args)}
+        pen = sum(rate_cap_penalty(torch.cat(pre[s]), caps[s]).item() for s in mods)
         for s in mods:
             full[s].W.copy_(base[s])
         return torch.tensor([kl, fit + args["w_rate"] * pen], dtype=torch.float64)
@@ -294,7 +295,7 @@ def main() -> None:
             r["acts"] = {}
             for s, m, m0 in (("q", qn, q0), ("k", kn, k0)):
                 pre = m.pre(hs.flatten(0, 1))
-                r["acts"][s] = rate_stats(pre, ck["args"]["rate_cap"])
+                r["acts"][s] = rate_stats(pre, ck["args"]["rate_cap"] if s == "q" else key_cap(ck["args"]))
                 pre0 = m0.pre(hs.flatten(0, 1))
                 r["acts"][s]["dead_against_alive"] = dead_profile(pre, pre0, is_first.flatten(), m.b)
         r["error"] = error_stats(attn, hs, pos, qn, kn)

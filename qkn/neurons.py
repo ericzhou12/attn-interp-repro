@@ -478,6 +478,14 @@ def rate_cap_penalty(pre: torch.Tensor, cap: float) -> torch.Tensor:
     return F.relu(r - cap).pow(2).sum(-1).mean()
 
 
+def key_cap(cfg) -> float:
+    """The key neurons' firing-rate cap from a run's args (a dict or Namespace): rate_cap_k when it was given (train.py
+    --rate-cap-k), else rate_cap, which is always the query neurons' cap. Args saved before the option lack the field."""
+    get = cfg.get if isinstance(cfg, dict) else lambda k, d=None: getattr(cfg, k, d)
+    k = get("rate_cap_k")
+    return get("rate_cap") if k is None else k
+
+
 @torch.no_grad()
 def init_split_sign_ica(qn: HeadNeurons, kn: HeadNeurons, q_weight: torch.Tensor, k_weight: torch.Tensor,
                         x_calib: torch.Tensor, rate: float | None = 0.07, seed: int = 0,

@@ -35,7 +35,7 @@ from qkn.attn import block_inputs
 from qkn.cache import ActCache
 from qkn.e2e import e2e_losses, kl_positions, trainable
 from qkn.metrics import evaluate
-from qkn.neurons import rate_cap_penalty
+from qkn.neurons import key_cap, rate_cap_penalty
 from train import build_from_args, load_model, lr_factor, pick_device, save_ckpt, tilde, write_results
 
 SKIP = 32  # the next-token term uses positions from here on, like the evaluation's pattern KL
@@ -86,7 +86,9 @@ def append_log(args, run_args: dict, log: dict, out: Path) -> None:
              f"- from: `{log['init_from']['run']}/{log['init_from']['ckpt']}` ({log['variant']})\n"
              f"- loss: {args.w_e2e:g} x next-token KL at {args.kl_positions} positions per sequence + {args.w_attn:g} x "
              f"attention-pattern KL + {args.w_out:g} x block-output NMSE"
-             + (f" + {args.w_rate:g} x rate cap {run_args['rate_cap']:g}" if args.train == "all" else "")
+             + (f" + {args.w_rate:g} x rate cap {run_args['rate_cap']:g}"
+                + (f" (keys {run_args['rate_cap_k']:g})" if run_args.get("rate_cap_k") is not None else "")
+                if args.train == "all" else "")
              + f"; lr {args.lr:g}, batch {args.batch}, {log['trainable_params']} parameters trained\n"
              f"- data: token ids of `{c['dir']}`, {last['train_tokens'] / 1e6:.2f}M training tokens "
              f"({c['epochs']:.3f} epochs over {c['unique_tokens'] / 1e6:.2f}M), {last['tokens']} held-out tokens\n"
@@ -165,7 +167,7 @@ def main(argv=None) -> None:
     opt = torch.optim.AdamW([{"params": params, "lr": args.lr, "base_lr": args.lr}], betas=(0.9, 0.95),
                             weight_decay=0.0)
     gen = torch.Generator().manual_seed(args.seed)
-    rate_cap = run_args["rate_cap"]
+    rate_cap, rate_cap_k = run_args["rate_cap"], key_cap(run_args)  # the query and the key neurons' caps
     next_eval = args.eval_every
     t0 = time.time()
     for step, (rows, ids) in enumerate(cache.shuffled_ids(args.batch, total, args.seed)):
@@ -183,7 +185,7 @@ def main(argv=None) -> None:
         terms = e2e_losses(model, layer, qn, kn, ids, pos)
         loss = args.w_e2e * terms["e2e"] + args.w_attn * terms["attn"] + args.w_out * terms["out"]
         if args.train == "all":
-            terms["rate"] = rate_cap_penalty(qn.last_pre, rate_cap) + rate_cap_penalty(kn.last_pre, rate_cap)
+            terms["rate"] = rate_cap_penalty(qn.last_pre, rate_cap) + rate_cap_penalty(kn.last_pre, rate_cap_k)
             loss = loss + args.w_rate * terms["rate"]
         f = schedule(step, total)
         for gp in opt.param_groups:

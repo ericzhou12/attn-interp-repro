@@ -345,7 +345,8 @@ def inside(group: str = "cost_full", name: str = "full_budget_inside") -> Path |
     toy = "toy: " if any(is_toy(r) for r in runs) else ""
     svg = Svg(920, 372, "What the key neurons were doing during the two full-budget runs")
     cool = (1 - COOLDOWN) * runs[0]["args"]["tokens"] / 1e6
-    cap = 100 * runs[0]["args"]["rate_cap"]
+    a = runs[0]["args"]
+    cap = 100 * (a["rate_cap"] if a.get("rate_cap_k") is None else a["rate_cap_k"])  # the key neurons' cap
     panels = [("k_neurons_active_per_token", 1, "Key neurons firing per token", None),
               ("k_firing_rate_max", 100, "Busiest key neuron (% of tokens)", {"value": cap, "label": f"cap {cap:.0f}%", "below": True}),
               ("k_dead_fraction", 100, "Key neurons that never fire (%)", None)]

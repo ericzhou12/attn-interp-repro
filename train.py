@@ -22,8 +22,8 @@ from qkn.attn import (attn_forward, block_inputs, full_attention_layers, get_att
 from qkn.cache import ActCache
 from qkn.data import batches, heldout_and_train
 from qkn.metrics import evaluate
-from qkn.neurons import (CAP_GAIN, CapController, balance_penalty, init_split_sign_ica, make_neurons, n_params,
-                         rate_cap_penalty)
+from qkn.neurons import (CAP_GAIN, CapController, balance_penalty, init_split_sign_ica, key_cap, make_neurons,
+                         n_params, rate_cap_penalty)
 from qkn.optim import ADJUST_LR_FNS, make_optimizer
 
 
@@ -106,7 +106,7 @@ def build_from_args(model, cfg):
 def variant_suffix(neurons_per_head: int | None, enc_rank: int | None, freeze_proj: bool, head_dim: int,
                    pin: str = "none", act: str = "relu", jump_eps: float | None = None, opt: str = "adamw",
                    out_bias: bool = False, enc_hidden: int | None = None, cap_mode: str = "penalty",
-                   experts: int | None = None) -> str:
+                   experts: int | None = None, rate_cap_k: float | None = None) -> str:
     """'' for the default variant, else e.g. '_n192_r128_frozenP' or '_pink_jump_muon'."""
     s = ""
     if neurons_per_head and neurons_per_head != 2 * head_dim:
@@ -129,6 +129,8 @@ def variant_suffix(neurons_per_head: int | None, enc_rank: int | None, freeze_pr
         s += "_capctl"
     if experts:
         s += f"_exp{experts}"
+    if rate_cap_k is not None:
+        s += f"_capk{rate_cap_k:g}"
     return s
 
 
@@ -198,6 +200,7 @@ def append_log(args, log: dict, out: Path) -> None:
                             if b in log["init"]["rotated_fallback"] else "")
                          for b, v in log.get("init", {}).get("basis_similarity", {}).items()) + "\n")
     entry = (f"\n### {date.today().isoformat()}: {toy}{args.model} layer {args.layer}, cap {args.rate_cap:g}, "
+             + (f"key cap {args.rate_cap_k:g}, " if getattr(args, "rate_cap_k", None) is not None else "") +
              f"seed {args.seed}\n\n- command: `python {' '.join(sys.argv)}`\n{variant}- data: {data}, "
              f"{last['train_tokens'] / 1e6:.2f}M training tokens{cached}, {last['tokens']} held-out tokens\n"
              f"- {toy}numbers: {nums}\n- results: `{out / 'results.json'}`\n")
@@ -264,6 +267,9 @@ def main() -> None:
     ap.add_argument("--w-balance", type=float, default=10.0,
                     help="with --experts: weight of the term that keeps the blocks' token shares equal (KL from the "
                          "batch's shares to equal ones); 10 chosen by a toy check, see README")
+    ap.add_argument("--rate-cap-k", type=float, default=None,
+                    help="firing-rate cap of the key neurons; --rate-cap then caps the query neurons only "
+                         "(default: --rate-cap for both sides)")
     args = ap.parse_args()
     if args.freeze_proj and args.enc_rank is None:
         raise SystemExit("--freeze-proj needs --enc-rank")
@@ -274,6 +280,9 @@ def main() -> None:
         raise SystemExit("--enc-hidden needs a positive width and does not combine with --enc-rank, --act jump or --fix-norm")
     if args.cap_gain is not None and args.cap_mode != "control":
         raise SystemExit("--cap-gain needs --cap-mode control")
+    if args.rate_cap_k is not None and not 0 < args.rate_cap_k < 1:
+        raise SystemExit(f"--rate-cap-k must be between 0 and 1, got {args.rate_cap_k:g}")
+    cap_k = key_cap(args)  # the key neurons' cap; --rate-cap is the query neurons'
     if args.cap_mode == "control":
         args.cap_gain = CAP_GAIN if args.cap_gain is None else args.cap_gain  # so the run records the value it used
     if args.experts is not None and (args.enc_rank is not None or args.act != "relu" or args.enc_hidden is not None):
@@ -301,7 +310,7 @@ def main() -> None:
         raise SystemExit(str(err))
     suffix = variant_suffix(args.neurons_per_head, args.enc_rank, args.freeze_proj, qn.head_dim,
                             args.pin, args.act, args.jump_eps, args.opt, args.out_bias, args.enc_hidden,
-                            args.cap_mode, args.experts)
+                            args.cap_mode, args.experts, args.rate_cap_k)
     if args.act == "jump":
         args.jump_eps = qn.jump_eps  # so the run records the value it used
     args.variant = suffix.lstrip("_") or "baseline"
@@ -362,10 +371,10 @@ def main() -> None:
           f"next-token KL {exact['kl_next_token']:.2e}")
     # evaluations and checkpoints use folded(): the plain form of a pinned module (an unpinned one is its own)
     # now set biases for the target firing rate
-    for mod, weight in ((qn, query_weight(attn)), (kn, attn.k_proj.weight)):
+    for mod, weight, cap in ((qn, query_weight(attn), args.rate_cap), (kn, attn.k_proj.weight, cap_k)):
         if args.enc_hidden is not None:
             mod.scale_hidden(calib[:100_000])
-        mod.calibrate(calib[:100_000], args.rate_cap)
+        mod.calibrate(calib[:100_000], cap)
         if args.out_bias:
             mod.set_offset(calib[:100_000], weight)
     del calib
@@ -378,7 +387,7 @@ def main() -> None:
 
     control = args.cap_mode == "control"
     if control:  # the biases are moved by the controllers only: no gradient, not in the optimizer
-        ctl = [CapController(m, args.rate_cap, args.cap_gain) for m in (qn, kn)]
+        ctl = [CapController(m, cap, args.cap_gain) for m, cap in ((qn, args.rate_cap), (kn, cap_k))]
         qn.b.requires_grad_(False); kn.b.requires_grad_(False)
     mats = qn.encoder_params() + [qn.D] + kn.encoder_params() + [kn.D]
     others = ([] if control else [qn.b, kn.b]) + [qn.g, kn.g] + [m.c for m in (qn, kn) if m.out_bias]
@@ -397,10 +406,10 @@ def main() -> None:
         l_out = F.mse_loss(out_s.float(), out_n.float()) / out_n.float().var()
         if control:  # the penalty is only printed
             with torch.no_grad():
-                l_rate = rate_cap_penalty(qn.last_pre, args.rate_cap) + rate_cap_penalty(kn.last_pre, args.rate_cap)
+                l_rate = rate_cap_penalty(qn.last_pre, args.rate_cap) + rate_cap_penalty(kn.last_pre, cap_k)
             loss = l_attn + args.w_out * l_out
         else:
-            l_rate = rate_cap_penalty(qn.last_pre, args.rate_cap) + rate_cap_penalty(kn.last_pre, args.rate_cap)
+            l_rate = rate_cap_penalty(qn.last_pre, args.rate_cap) + rate_cap_penalty(kn.last_pre, cap_k)
             loss = l_attn + args.w_out * l_out + args.w_rate * l_rate
         if args.experts:
             l_bal = balance_penalty(qn.last_route) + balance_penalty(kn.last_route)

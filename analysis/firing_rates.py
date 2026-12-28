@@ -3,7 +3,7 @@
     python analysis/firing_rates.py RUN_DIR [RUN_DIR ...] --cache DIR [--seqs 200] [--out FILE.json]
 
 The firing cap is a rule for every single neuron: fire on at most 7% of tokens (or whatever --rate-cap
-the run had). Training enforces it only through a penalty on a per-batch estimate, and the usual
+the run had; key neurons are judged against --rate-cap-k when the run set one). Training enforces it only through a penalty on a per-batch estimate, and the usual
 evaluation reports the mean and the largest rate over 24 held-out documents, which is too few tokens to
 judge one neuron. This counts each neuron's firing on many cached sequences and reports how the rates
 are spread: how many neurons are over the cap, by how much, and how many neurons would fire per token
@@ -40,7 +40,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from qkn.cache import ActCache  # noqa: E402
-from qkn.neurons import refuse_experts  # noqa: E402
+from qkn.neurons import key_cap, refuse_experts  # noqa: E402
 
 SKIP = 32  # positions left out, as in the evaluation
 
@@ -195,11 +195,15 @@ def main() -> None:
         cfg = ck["args"]
         rows, unseen = pick_rows(cache.n_seq, cache.seq_len, cfg, a.seqs * (2 if a.trim else 1))
         rows, check_rows = (rows[0::2], rows[1::2]) if a.trim else (rows, None)  # trim on one half, check on the other
-        cap = cfg["rate_cap"]
-        entry = {"run": run, "ckpt": a.ckpt, "rate_cap": cap, "sequences": len(rows), "unseen": unseen}
-        print(f"{run}: cap {100 * cap:g}%, {len(rows)} cached sequences the run "
+        caps = {"qn": cfg["rate_cap"], "kn": key_cap(cfg)}  # each side is judged against its own cap
+        entry = {"run": run, "ckpt": a.ckpt, "rate_cap": caps["qn"], "rate_cap_k": caps["kn"], "sequences": len(rows),
+                 "unseen": unseen}
+        print(f"{run}: cap {100 * caps['qn']:g}%"
+              + (f" (key neurons {100 * caps['kn']:g}%)" if caps["kn"] != caps["qn"] else "")
+              + f", {len(rows)} cached sequences the run "
               + ("never trained on" if unseen else "has SEEN (it trained on every cached sequence)"))
         for side in ("qn", "kn"):
+            cap = caps[side]
             rate, n = rates(ck[side], cache, rows)
             entry["tokens"] = n
             s = entry[side] = summary(rate, cap)
@@ -219,6 +223,7 @@ def main() -> None:
                           f"the cap; {100 * v['share_of_neuron_batches_over_cap']:.1f}% of (neuron, batch) are over it")
         if a.trim:
             for side in ("qn", "kn"):
+                cap = caps[side]
                 rate, _ = rates(ck[side], cache, rows)
                 ck[side]["b"] = trimmed_bias(ck[side], cache, rows, rate, cap).to(ck[side]["b"].dtype)
                 after, _ = rates(ck[side], cache, check_rows)
