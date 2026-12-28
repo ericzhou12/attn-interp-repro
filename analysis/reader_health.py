@@ -33,7 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from qkn.attn import attn_forward, block_inputs, get_attn, pattern_kl  # noqa: E402
 from qkn.cache import ActCache  # noqa: E402
-from qkn.neurons import key_cap, rate_cap_penalty, refuse_experts, refuse_hidden  # noqa: E402
+from qkn.neurons import key_cap, rate_cap_penalty, refuse_experts, refuse_hidden, refuse_lateral  # noqa: E402
 from train import build_from_args  # noqa: E402
 
 SKIP = 32  # query positions left out of the pattern KL, as in qkn.metrics.evaluate
@@ -271,6 +271,7 @@ def main() -> None:
         ck = torch.load(Path(name) if name.endswith(".pt") else Path(name) / "ckpt_last.pt", map_location="cpu")
         refuse_hidden(ck, "reader_health.py")
         refuse_experts(ck, "reader_health.py")  # nor with routed blocks
+        refuse_lateral(ck, "reader_health.py")  # nor with a second pass
     torch.set_num_threads(a.threads)
     cache = ActCache(a.cache)
     layer = cache.meta["layer"]

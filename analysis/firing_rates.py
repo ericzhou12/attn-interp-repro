@@ -67,6 +67,9 @@ def signal(state: dict, x: torch.Tensor) -> torch.Tensor:
     if "W2" in state:  # hidden encoder layer (train.py --enc-hidden): + W2 gelu(V x + v0)
         hid = torch.nn.functional.gelu(x @ state["V"].T + state["v0"])
         u = u + torch.einsum("tk,hnk->thn", hid, state["W2"])
+    if "S" in state:  # two passes (train.py --lateral): the second read adds S z1, z1 the first pass's activations
+        z1 = torch.relu(u * state["lat_scale"] + state["lat_shift"] + state["b"])
+        u = u + torch.einsum("thm,hnm->thn", z1, state["S"])
     return u + state["u_shift"] if "u_shift" in state else u
 
 
@@ -98,6 +101,8 @@ def trimmed_bias(state: dict, cache, rows, rate: torch.Tensor, cap: float, skip:
         raise SystemExit("--trim supports full-reader relu checkpoints only")
     if "W2" in state:
         raise SystemExit("--trim does not support checkpoints with a hidden encoder layer (train.py --enc-hidden)")
+    if "S" in state:  # a neuron's bias also sets its first pass, which moves the other neurons' second read
+        raise SystemExit("--trim does not support checkpoints whose neurons fire in two passes (train.py --lateral)")
     W, b = state["W"].float(), state["b"].float().clone()
     over = (rate > cap).nonzero()                               # (k, 2): head, neuron
     if len(over) == 0:

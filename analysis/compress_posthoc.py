@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from qkn.attn import query_weight  # noqa: E402
 from qkn.cache import ActCache  # noqa: E402
 from qkn.metrics import evaluate  # noqa: E402
-from qkn.neurons import HeadNeurons, refuse_experts, refuse_hidden, refuse_offset  # noqa: E402
+from qkn.neurons import HeadNeurons, refuse_experts, refuse_hidden, refuse_lateral, refuse_offset  # noqa: E402
 from train import build_from_args, load_model, pick_device  # noqa: E402
 
 SKIP = 16  # first positions of each sequence, left out as in train.py's calibration
@@ -175,6 +175,7 @@ def main() -> None:
     refuse_offset(ck, "compress_posthoc.py")
     refuse_hidden(ck, "compress_posthoc.py")
     refuse_experts(ck, "compress_posthoc.py")
+    refuse_lateral(ck, "compress_posthoc.py")
     cfg = argparse.Namespace(**ck["args"])
     if ck["args"].get("enc_rank") is not None:
         raise SystemExit("this script is for runs with a full encoder W")

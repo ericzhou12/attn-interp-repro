@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from qkn.attn import attn_forward, block_inputs, get_attn, pattern_kl, query_weight  # noqa: E402
 from qkn.cache import ActCache  # noqa: E402
-from qkn.neurons import refuse_experts, refuse_hidden  # noqa: E402
+from qkn.neurons import refuse_experts, refuse_hidden, refuse_lateral  # noqa: E402
 
 SKIP = 32
 
@@ -80,6 +80,7 @@ def main() -> None:
         ck = torch.load(full / "ckpt_last.pt" if full.is_dir() else full, map_location="cpu", weights_only=False)
         refuse_hidden(ck, "reading_path.py")
         refuse_experts(ck, "reading_path.py --full")
+        refuse_lateral(ck, "reading_path.py --full")
     torch.set_num_threads(a.threads)
     cache = ActCache(a.cache)
     name, layer = cache.meta["model"], cache.meta["layer"]

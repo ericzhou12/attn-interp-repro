@@ -22,6 +22,12 @@ enc_hidden  H: one hidden layer per side, shared by its heads, gives every neuro
 
 A fourth, ``experts=E``, splits each head's neurons into E equal blocks and lets only one block act on a token: the
 one with the largest logit of a trained router ``R x + r0`` (the idea of Switch sparse autoencoders).
+
+A fifth, ``lateral``, makes the neurons fire in two passes over the same read ``u`` (one step of learned iterative
+sparse coding, LISTA): ``z1 = ReLU(std1(u) + b)``, then ``pre = std2(u + S z1) + b`` and ``z = ReLU(pre)``, with a
+trained (n_heads, n_neurons, n_neurons) matrix ``S`` that starts at zero: neuron b's first-pass activity adds
+``S[h, a, b] z1_b`` to neuron a's read. ``std1`` and ``std2`` are the standardising of ``pin`` (each with its own
+statistics), the identity without it. Only the second pass is the layer's output and its ``last_pre``.
 """
 from __future__ import annotations
 
@@ -71,7 +77,8 @@ class HeadNeurons(nn.Module):
     def __init__(self, d_model: int, n_heads: int, head_dim: int, n_neurons: int,
                  gain_min: float = 0.8, gain_max: float = 2.5, enc_rank: int | None = None,
                  freeze_proj: bool = False, pin: bool = False, act: str = "relu", jump_eps: float | None = None,
-                 out_bias: bool = False, enc_hidden: int | None = None, experts: int | None = None):
+                 out_bias: bool = False, enc_hidden: int | None = None, experts: int | None = None,
+                 lateral: bool = False):
         super().__init__()
         if act not in ("relu", "jump"):
             raise ValueError(f"act must be relu or jump, got {act}")
@@ -117,6 +124,19 @@ class HeadNeurons(nn.Module):
                 raise ValueError("experts does not combine with enc_hidden (calibration reads W x alone)")
             self.R = nn.Parameter(torch.zeros(n_heads, experts, d_model))  # set by init_router
             self.r0 = nn.Parameter(torch.zeros(n_heads, experts))
+        self.lateral = lateral
+        if lateral:  # zeros and ones only: no random numbers drawn, so the rest starts as it would without the option
+            if enc_rank is not None or act != "relu" or experts is not None:
+                raise ValueError("lateral works with the full encoder and the relu activation only, not with enc_rank, "
+                                 "act jump or experts")
+            self.S = nn.Parameter(torch.zeros(n_heads, n_neurons, n_neurons))
+            # the first pass's read is lat_scale * u + lat_shift (+ b): the identity, except in a folded pinned module,
+            # where the two passes' different statistics cannot both go into W and b
+            self.register_buffer("lat_scale", torch.ones(n_heads, n_neurons))
+            self.register_buffer("lat_shift", torch.zeros(n_heads, n_neurons))
+            if pin:  # running statistics of the first pass's u; pin_mean and pin_var are the second pass's
+                self.register_buffer("pin1_mean", torch.zeros(n_heads, n_neurons))
+                self.register_buffer("pin1_var", torch.ones(n_heads, n_neurons))
 
     encoder_name = "W"  # the parameter whose rows are the neurons' read weights
 
@@ -126,8 +146,9 @@ class HeadNeurons(nn.Module):
         self.W = nn.Parameter(torch.randn(self.n_heads, self.n_neurons, self.d_model) / self.d_model ** 0.5)
 
     def encoder_params(self) -> list[nn.Parameter]:
-        """Encoder parameters that are trained (with enc_hidden also V, W2 and the hidden bias v0)."""
-        return [self.W] + ([self.V, self.W2, self.v0] if self.enc_hidden is not None else [])
+        """Encoder parameters that are trained (with enc_hidden also V, W2 and the hidden bias v0; with lateral S)."""
+        return [self.W] + ([self.V, self.W2, self.v0] if self.enc_hidden is not None else []) + (
+            [self.S] if getattr(self, "lateral", False) else [])
 
     def hidden(self, x: torch.Tensor) -> torch.Tensor:
         """The shared hidden layer gelu(V x + v0), (..., enc_hidden)."""
@@ -195,6 +216,8 @@ class HeadNeurons(nn.Module):
         sequence (an outlier), lets gradients through them, and updates the running ones. Eval mode uses those.
         With experts the statistics are over the tokens routed to the neuron's block (``route``: x's routing, if known).
         """
+        if getattr(self, "lateral", False):
+            return self._lateral_signal(x)
         u = self._linear(x)
         if self.pin:
             mean, var = self.pin_mean, self.pin_var
@@ -214,12 +237,42 @@ class HeadNeurons(nn.Module):
             return (u - mean) / (var + PIN_EPS).sqrt()
         return u + self.u_shift if self.act == "jump" else u
 
+    def _standardise(self, u: torch.Tensor, mean: torch.Tensor, var: torch.Tensor) -> torch.Tensor:
+        """(u - mean) / sqrt(var + eps) with the running statistics (mean, var) in eval mode; in training mode with
+        this batch's (position 0 left out, gradients through them), which also update the running ones in place."""
+        if self.training:
+            if u.dim() != 4 or u.shape[1] < 2:
+                raise ValueError("pinned neurons in training mode need (batch, sequence, d_model) inputs, so that "
+                                 "position 0 can be left out; call .eval() to use the running statistics")
+            rest = u[:, 1:]
+            batch_mean, batch_var = rest.mean((0, 1)), rest.var((0, 1), unbiased=False)
+            with torch.no_grad():
+                mean.lerp_(batch_mean, PIN_MOMENTUM)
+                var.lerp_(batch_var, PIN_MOMENTUM)
+            mean, var = batch_mean, batch_var
+        return (u - mean) / (var + PIN_EPS).sqrt()
+
+    def _first_pass(self, u: torch.Tensor) -> torch.Tensor:
+        """z1 = ReLU(std1(u) + b): each neuron's first guess (lateral only), from the read u = ``_linear(x)``."""
+        if self.pin:
+            u = self._standardise(u, self.pin1_mean, self.pin1_var)
+        return F.relu(u * self.lat_scale + self.lat_shift + self.b)
+
+    def _second_read(self, u: torch.Tensor) -> torch.Tensor:
+        """u + S z1, the second pass's read before its standardising (lateral only)."""
+        return u + torch.einsum("...hm,hnm->...hn", self._first_pass(u), self.S)
+
+    def _lateral_signal(self, x: torch.Tensor) -> torch.Tensor:
+        """std2(u + S z1): the pre-bias value of the second pass, the one that decides the output."""
+        v = self._second_read(self._linear(x))
+        return self._standardise(v, self.pin_mean, self.pin_var) if self.pin else v
+
     def pre(self, x: torch.Tensor) -> torch.Tensor:
         """u + b: the neuron fires where this is positive. With experts it is 0 where the token goes to another block."""
         if self.experts:
             route = self.route(x)
             return self._per_block(self.signal(x, route) + self.b, route.detach())
-        if self.pin or self.act == "jump":
+        if self.pin or self.act == "jump" or getattr(self, "lateral", False):
             return self.signal(x) + self.b
         return self._linear(x, self.b)
 
@@ -260,6 +313,8 @@ class HeadNeurons(nn.Module):
         share of ALL tokens, so it fires on about experts x rate of its block's tokens (at most on all of them)."""
         if self.experts:
             return self._calibrate_experts(x, rate)
+        if getattr(self, "lateral", False):
+            return self._calibrate_lateral(x, rate)
 
         def over_tokens(f):  # on the CPU, because the result is large
             return torch.cat([f(c.to(self.b)).cpu() for c in x.split(4096)])
@@ -276,6 +331,56 @@ class HeadNeurons(nn.Module):
         if self.act == "jump":
             self.jump_width.copy_(self.jump_eps * u.std(0, unbiased=False).clamp_min(1e-6))
         self.b.copy_((-torch.quantile(u.float(), 1.0 - rate, dim=0)).to(self.b))
+        self.train(was_training)
+
+    @torch.no_grad()
+    def _calibrate_lateral(self, x: torch.Tensor, rate: float, max_rounds: int = 50, tol: float = 1e-3) -> None:
+        """calibrate() with two passes. The first pass's statistics come from u alone; the second pass's read
+        u + S z1 depends on the bias through z1, so the bias and the second pass's statistics are found together by
+        a fixed-point loop: set the statistics from the read under the current bias, measure every neuron's final
+        firing rate, and move each bias towards the quantile of the final standardised read. Each neuron has its own
+        step, starting at the whole way: it grows by half while the neuron's rate error keeps its sign (a strong S
+        makes plain steps converge slowly) and halves when the sign flips (or they swing). The loop stops when the
+        largest rate error is at most ``tol``, or after ``max_rounds``; the bias with the smallest largest error is
+        kept, and the statistics are set again for it if needed. With S = 0 the read does not depend on the bias and
+        the second round stops. On toy modules with a large random S this ends within a few tokens of the rate."""
+        def over_tokens(f):  # on the CPU, because the result is large
+            return torch.cat([f(c.to(self.b)).cpu() for c in x.split(4096)])
+
+        def final_read() -> torch.Tensor:  # std2(u + S z1) under the current bias; sets the second pass's statistics
+            v = over_tokens(lambda c: self._second_read(self._linear(c)))
+            if not self.pin:
+                return v
+            self.pin_mean.copy_(v.mean(0))
+            self.pin_var.copy_(v.var(0, unbiased=False))
+            return (v - self.pin_mean.cpu()) / (self.pin_var.cpu() + PIN_EPS).sqrt()
+
+        was_training = self.training
+        self.eval()
+        self.b.zero_()
+        if self.pin:
+            u = over_tokens(self._linear)
+            self.pin1_mean.copy_(u.mean(0))
+            self.pin1_var.copy_(u.var(0, unbiased=False))
+            del u
+        best, best_b = float("inf"), self.b.clone()
+        step, last = torch.ones_like(self.b), torch.zeros_like(self.b)
+        for i in range(max_rounds):
+            v = final_read()
+            e = ((v + self.b.cpu() > 0).float().mean(0) - rate).to(self.b)
+            if e.abs().max().item() < best:
+                best, best_b = e.abs().max().item(), self.b.clone()
+            if best <= tol:
+                break
+            if i > 0:
+                step = torch.where(e * last < 0, step * 0.5, torch.where(e * last > 0, (step * 1.5).clamp(max=4.0), step))
+            last = e
+            target = (-torch.quantile(v.float(), 1.0 - rate, dim=0)).to(self.b)
+            self.b.add_(step * (target - self.b))
+            del v
+        if not torch.equal(self.b, best_b):
+            self.b.copy_(best_b)
+            final_read()
         self.train(was_training)
 
     @torch.no_grad()
@@ -347,13 +452,19 @@ class HeadNeurons(nn.Module):
         """The same eval-mode function without pinning: a new plain module, or this one if it is not pinned.
 
         W <- W / std (and W2 <- W2 / std), and b <- b - mean / std. With the jump activation the threshold stays as it is and
-        -mean / std goes into ``u_shift`` instead."""
+        -mean / std goes into ``u_shift`` instead.
+
+        With lateral, the second pass's statistics (mean2, std2) are folded as above, S <- S / std2 too (row by row),
+        and the first pass, which reads the new W x = u / std2, gets lat_scale = std2 / std1 and
+        lat_shift = mean2 / std2 - mean1 / std1, so that lat_scale * (W x) + lat_shift + b equals (u - mean1) / std1 plus
+        the old b."""
         if not self.pin:
             return self
         with torch.device("meta"):  # no random numbers drawn
             new = type(self)(self.d_model, self.n_heads, self.head_dim, self.n_neurons, self.gain_min, self.gain_max,
                              self.enc_rank, self.freeze_proj, act=self.act, jump_eps=getattr(self, "jump_eps", None),
-                             out_bias=self.out_bias, enc_hidden=self.enc_hidden, experts=self.experts)
+                             out_bias=self.out_bias, enc_hidden=self.enc_hidden, experts=self.experts,
+                             lateral=getattr(self, "lateral", False))
         new = new.to(self.b.dtype).to_empty(device=self.b.device)
         std = (self.pin_var + PIN_EPS).sqrt()
         state = {k: v for k, v in self.state_dict().items() if not k.startswith("pin_")}
@@ -362,6 +473,13 @@ class HeadNeurons(nn.Module):
             state["W2"] = state["W2"] / std[..., None]
         offset = "u_shift" if self.act == "jump" else "b"
         state[offset] = state[offset] - self.pin_mean / std
+        if getattr(self, "lateral", False):
+            std1 = (self.pin1_var + PIN_EPS).sqrt()
+            state["S"] = state["S"] / std[..., None]
+            scale = state["lat_scale"] / std1  # the first pass read (u - mean1) / std1 * lat_scale + lat_shift
+            state["lat_scale"] = scale * std
+            state["lat_shift"] = state["lat_shift"] - self.pin1_mean * scale + self.pin_mean / std
+            del state["pin1_mean"], state["pin1_var"]
         new.load_state_dict(state)
         return new.train(self.training)
 
@@ -402,9 +520,11 @@ class FactoredHeadNeurons(HeadNeurons):
 def make_neurons(d_model: int, n_heads: int, head_dim: int, n_neurons: int, enc_rank: int | None = None,
                  freeze_proj: bool = False, pin: bool = False, act: str = "relu",
                  jump_eps: float | None = None, out_bias: bool = False, enc_hidden: int | None = None,
-                 experts: int | None = None) -> HeadNeurons:
+                 experts: int | None = None, lateral: bool = False) -> HeadNeurons:
     """HeadNeurons, or FactoredHeadNeurons when ``enc_rank`` is given."""
     extra = dict(pin=pin, act=act, jump_eps=jump_eps, out_bias=out_bias)
+    if lateral:  # only the full encoder has it; a factored one is refused by the constructor
+        extra["lateral"] = lateral
     if enc_hidden is not None:  # only the full encoder has it; a factored one is refused by the constructor
         extra["enc_hidden"] = enc_hidden
     if experts is not None:
@@ -433,6 +553,12 @@ def refuse_experts(ckpt: dict, script: str) -> None:
     """Stop a script that works out firing from W and b alone if a checkpoint routes tokens to blocks of neurons."""
     if any("R" in ckpt[side] for side in ("qn", "kn")):
         raise SystemExit(f"{script} does not support checkpoints with routed blocks of neurons (train.py --experts)")
+
+
+def refuse_lateral(ckpt: dict, script: str) -> None:
+    """Stop a script that works out firing from W and b alone if a checkpoint's neurons fire in two passes."""
+    if any("S" in ckpt[side] for side in ("qn", "kn")):
+        raise SystemExit(f"{script} does not support checkpoints whose neurons fire in two passes (train.py --lateral)")
 
 
 def balanced_offsets(logits: torch.Tensor, r: torch.Tensor, tol: float = 0.002, sweeps: int = 200) -> torch.Tensor:

@@ -59,7 +59,7 @@ def load_model(name: str, dtype):
 def build(model, layer: int, neurons_per_head: int | None, enc_rank: int | None = None,
           freeze_proj: bool = False, pin: str = "none", act: str = "relu", jump_eps: float | None = None,
           out_bias: bool = False, enc_hidden: int | None = None, cap_mode: str = "penalty",
-          experts: int | None = None):
+          experts: int | None = None, lateral: bool = False):
     """The layer's attention module and fresh (uninitialised) query and key neuron modules.
 
     neurons_per_head: default 2 x head_dim; either even and at most 2 x head_dim, or a multiple
@@ -73,6 +73,8 @@ def build(model, layer: int, neurons_per_head: int | None, enc_rank: int | None 
     cap_mode: how the rate cap is enforced in training ("penalty" or "control"); the modules are the same, but
         "control" does not support the jump activation.
     experts: split each head's neurons into this many blocks, one of which a trained router picks per token.
+    lateral: fire in two passes, the second read adding S z1 from the first pass's activations (full encoder, relu,
+        no experts).
     """
     if cap_mode not in ("penalty", "control"):
         raise ValueError(f"cap_mode must be penalty or control, got {cap_mode}")
@@ -87,26 +89,27 @@ def build(model, layer: int, neurons_per_head: int | None, enc_rank: int | None 
     if enc_rank is not None and not 0 < enc_rank <= hd:
         raise ValueError(f"enc_rank must be in 1..head_dim = {hd}, got {enc_rank} (larger ranks are not supported)")
     qn = make_neurons(d, n_query_heads(attn), hd, n, enc_rank, freeze_proj, pin == "qk", act, jump_eps,
-                      out_bias, enc_hidden, experts)
+                      out_bias, enc_hidden, experts, lateral)
     kn = make_neurons(d, attn.k_proj.out_features // hd, hd, n, enc_rank, freeze_proj, pin in ("k", "qk"),
-                       act, jump_eps, out_bias, enc_hidden, experts)
+                       act, jump_eps, out_bias, enc_hidden, experts, lateral)
     return attn, qn, kn
 
 
 def build_from_args(model, cfg):
     """build() from a checkpoint's saved args (a dict or Namespace). Fields that older
-    checkpoints lack (enc_rank, freeze_proj, act, out_bias, enc_hidden, cap_mode, experts) take their defaults. ``pin`` is ignored on purpose: it
+    checkpoints lack (enc_rank, freeze_proj, act, out_bias, enc_hidden, cap_mode, experts, lateral) take their defaults. ``pin`` is ignored on purpose: it
     says how a run was trained, and checkpoints hold the folded, plain form of a pinned module."""
     get = cfg.get if isinstance(cfg, dict) else lambda k, d=None: getattr(cfg, k, d)
     return build(model, get("layer"), get("neurons_per_head"), get("enc_rank"), bool(get("freeze_proj", False)),
                  act=get("act") or "relu", jump_eps=get("jump_eps"), out_bias=bool(get("out_bias", False)),
-                 enc_hidden=get("enc_hidden"), cap_mode=get("cap_mode") or "penalty", experts=get("experts"))
+                 enc_hidden=get("enc_hidden"), cap_mode=get("cap_mode") or "penalty", experts=get("experts"),
+                 lateral=bool(get("lateral", False)))
 
 
 def variant_suffix(neurons_per_head: int | None, enc_rank: int | None, freeze_proj: bool, head_dim: int,
                    pin: str = "none", act: str = "relu", jump_eps: float | None = None, opt: str = "adamw",
                    out_bias: bool = False, enc_hidden: int | None = None, cap_mode: str = "penalty",
-                   experts: int | None = None, rate_cap_k: float | None = None) -> str:
+                   experts: int | None = None, rate_cap_k: float | None = None, lateral: bool = False) -> str:
     """'' for the default variant, else e.g. '_n192_r128_frozenP' or '_pink_jump_muon'."""
     s = ""
     if neurons_per_head and neurons_per_head != 2 * head_dim:
@@ -131,6 +134,8 @@ def variant_suffix(neurons_per_head: int | None, enc_rank: int | None, freeze_pr
         s += f"_exp{experts}"
     if rate_cap_k is not None:
         s += f"_capk{rate_cap_k:g}"
+    if lateral:
+        s += "_lat"
     return s
 
 
@@ -142,7 +147,8 @@ def describe_variant(qn) -> str:
         f", jump activation (window {qn.jump_eps:g} spreads)" if qn.act == "jump" else "") + (
         ", trained output offset" if qn.out_bias else "") + (
         f", hidden encoder layer of {qn.enc_hidden}" if getattr(qn, "enc_hidden", None) else "") + (
-        f", {qn.experts} routed blocks of {qn.n_neurons // qn.experts}" if qn.experts else "")
+        f", {qn.experts} routed blocks of {qn.n_neurons // qn.experts}" if qn.experts else "") + (
+        ", two passes with lateral weights S" if getattr(qn, "lateral", False) else "")
 
 
 def block_shares(mod) -> str:
@@ -270,6 +276,9 @@ def main() -> None:
     ap.add_argument("--rate-cap-k", type=float, default=None,
                     help="firing-rate cap of the key neurons; --rate-cap then caps the query neurons only "
                          "(default: --rate-cap for both sides)")
+    ap.add_argument("--lateral", action="store_true",
+                    help="fire in two passes: a second read adds S z1, the first pass's activations through a trained "
+                         "per-head neuron-to-neuron matrix S that starts at zero (default: off)")
     args = ap.parse_args()
     if args.freeze_proj and args.enc_rank is None:
         raise SystemExit("--freeze-proj needs --enc-rank")
@@ -288,6 +297,9 @@ def main() -> None:
     if args.experts is not None and (args.enc_rank is not None or args.act != "relu" or args.enc_hidden is not None):
         raise SystemExit("--experts works with the full encoder and --act relu only, not --enc-rank, --act jump or "
                          "--enc-hidden")
+    if args.lateral and (args.enc_rank is not None or args.act != "relu" or args.fix_norm or args.experts is not None):
+        raise SystemExit("--lateral works with the full encoder and --act relu only, not --enc-rank, --act jump, "
+                         "--fix-norm or --experts")
     cache = ActCache(args.cache) if args.cache else None
     if cache:
         for k in ("model", "layer", "seq_len", "heldout_docs"):
@@ -305,12 +317,12 @@ def main() -> None:
     try:
         attn, qn, kn = build(model, args.layer, args.neurons_per_head, args.enc_rank, args.freeze_proj,
                              args.pin, args.act, args.jump_eps, args.out_bias, args.enc_hidden, args.cap_mode,
-                             args.experts)
+                             args.experts, args.lateral)
     except ValueError as err:
         raise SystemExit(str(err))
     suffix = variant_suffix(args.neurons_per_head, args.enc_rank, args.freeze_proj, qn.head_dim,
                             args.pin, args.act, args.jump_eps, args.opt, args.out_bias, args.enc_hidden,
-                            args.cap_mode, args.experts, args.rate_cap_k)
+                            args.cap_mode, args.experts, args.rate_cap_k, args.lateral)
     if args.act == "jump":
         args.jump_eps = qn.jump_eps  # so the run records the value it used
     args.variant = suffix.lstrip("_") or "baseline"

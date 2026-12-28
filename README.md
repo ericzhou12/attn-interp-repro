@@ -70,7 +70,7 @@ Checked on the real Qwen3-1.7B weights (Apple MPS, float32), all logged in `docs
   worse than the full design. The same reader with the projection trained does not train properly
   (0.492 / 0.0187, with dead key neurons). See `docs/REPORT.md`, "Cutting the cost".
 
-Checked only on tiny randomly initialised Qwen3 and Qwen3.5 models (495 tests, `bash scripts/check.sh`;
+Checked only on tiny randomly initialised Qwen3 and Qwen3.5 models (556 tests, `bash scripts/check.sh`;
 toy, they say nothing about real models):
 
 - The hand-written attention forward pass matches the library's output.
@@ -166,6 +166,21 @@ block is one full ICA basis, so the zero-bias init is exact. `--rate-cap` is sti
 neurons, E = 4 at 1.75% fire as many per token as 256 at 7%; compare runs by the measured `neurons_active_per_token`.
 Only the full encoder with ReLU is supported, and not with `--enc-hidden`; with `--cap-mode control` the controller holds each neuron's rate over all tokens. `firing_rates.py`, `reader_health.py`, `compress_posthoc.py` and
 `reading_path.py --full` refuse such checkpoints.
+
+`--lateral` (off by default; suffix `_lat`) makes the neurons fire in two passes over the same read `u` (`W x`, plus
+the hidden read with `--enc-hidden`): first `z1 = ReLU(std1(u) + b)`, then `pre = std2(u + S z1) + b` and
+`z = ReLU(pre)`, where `S` is a trained matrix per head (neurons x neurons) and `std1`, `std2` are the standardising
+of `--pin`, each with its own statistics. So a neuron that fires in the first pass can switch another one in the same
+head off or on ("neuron a suppresses neuron b"). This is not new: it is one step of learned iterative sparse coding
+(LISTA, Gregor and LeCun 2010), the "explaining away" step that a one-pass encoder lacks. Only the second pass counts:
+the output, the rate penalty, the controller and the firing counts all use it, and the output side is unchanged, so a
+score is still a sum over neuron pairs. `S` starts at zero, so the start is the same as without the option; it trains
+with the weight matrices (`--lr-mat`) and is counted in the size (25.0% of native Q+K extra for Qwen3-1.7B at 256
+neurons per head). The bias calibration finds the bias and the second pass's statistics together, for a non-zero `S`
+too. A saved pinned module keeps the second pass folded into `W`, `S` and `b`, and the first pass's own scale and
+offset per neuron as two buffers (`lat_scale`, `lat_shift`). It does not combine with `--enc-rank`, `--act jump`,
+`--fix-norm` or `--experts`. `firing_rates.py` counts the second pass but refuses `--trim`; `reader_health.py`,
+`compress_posthoc.py` and `reading_path.py --full` refuse such checkpoints.
 
 `finetune_e2e.py RUN_DIR --cache DIR --out OUT_DIR` continues a finished run with an end-to-end loss: the KL between
 the original model's next-token distribution and the patched model's, with the gradient going back through the frozen
