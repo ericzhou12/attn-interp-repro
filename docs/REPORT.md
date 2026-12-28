@@ -1,6 +1,6 @@
 # Report: query and key neurons on one layer of Qwen3-1.7B
 
-Last updated: 2026-12-28 07:57.
+Last updated: 2026-12-28 08:07.
 
 **Change of goal, 17:15.** The aim is now the lowest KL to the base model at the post's 7% cap, not a
 smaller layer. That work is in "Lowering the KL (the current goal)". The size figures below are relative to one layer's query and key matrices: the full
@@ -982,7 +982,7 @@ tested without training are marked):
 | Gentle end-to-end fine-tune of the output side (lr 5e-5, 1M tokens, from the 100M run) | next-token KL 0.00682 to 0.00676 | 1% better. With which neurons fire held fixed, there is nothing to gain. Shelved |
 | **Hidden layer + cap controller** | 0.210 / 0.0079 as trained; **0.213 trimmed to the cap, against 0.242** | **12% better with the cap enforced.** The two gains add up. Best 10M design so far |
 | Hidden layer four times as wide (4,096) | 0.223 / 0.0085, 15.9 firing | About 2% better than 1,024 at equal firing, at 2.3 times the size. Not worth it |
-| **Second pass in which neurons act on each other** (`--lateral`) | **0.223 / 0.0080**, 16.5 firing, 238% of the original size | **8% / 9% better at equal firing: the best single change.** Known as learned iterative sparse coding (2010). At this length the matrix it learns is mostly inhibition; in the full run it is not (part 7) |
+| **Second pass in which neurons act on each other** (`--lateral`) | **0.223 / 0.0080**, 16.5 firing, 238% of the original size | **8% / 9% better at equal firing: the best single change.** Known as learned iterative sparse coding (2010). What it learns is mostly a veto: neurons that fired cancel neurons with a similar reading (part 7) |
 | Second pass + hidden layer | 0.217 / 0.0081, 16.2 firing, 404% | 3% better again on attention-pattern KL, slightly worse on next-token KL. The two overlap |
 | **Second pass + cap controller** | 0.207 / 0.0073 as trained; **0.211 / 0.0074 trimmed to the cap, against 0.242 / 0.0088** | **13% / 16% better with the cap enforced: the best 10M design.** 238% of the original size. Its 100M run is part 7 |
 
@@ -1004,18 +1004,40 @@ first guess, and the neurons fire again. Only the second firing is used. This is
 iterative sparse coding (LISTA, Gregor and LeCun 2010), a known method; using it for these neurons is new
 here.
 
-What the adjustments turned out to be (`analysis/lateral_matrix.py`, trimmed checkpoint, 40 cached
-sequences). They follow the sparse-coding pattern: a neuron is pushed down when a neuron with a similar
-reading of the input fires, and pushed up when one with an opposite reading fires (correlation between an
-adjustment and the similarity of the two readings: -0.64 for queries, -0.62 for keys). About half of all
-adjustments are negative (53% / 51%). On text the second pass recruits far more than it silences: the first
-guess fires 14 neurons per token, the second pass silences 3% of those and adds others, so that 23% / 22%
-of the final firing was not in the first guess. Those added firings are near misses made good: the
-neuron's own reading was under its threshold by a tenth of its spread at the median (a quarter at the 90th
-percentile), and together they carry 8% of the final activation. So the second pass mostly settles
-borderline cases using what else fired; a neuron still fires on the tokens its own reading points at.
-Half of what a neuron receives comes from about 41 of the other 255 neurons. An earlier note here said the adjustments were mostly negative; that was true of the 10M
-screen (72% / 59% negative, 14% of the first guess silenced) and is not true of this run.
+What the second pass turned out to do (`analysis/lateral_matrix.py` on 40 cached sequences and
+`analysis/lateral_ablation.py` on the held-out documents, both on the trimmed checkpoint). It is mostly a
+veto. A neuron fires in the end where its own reading of the input, plus what the other neurons add or take
+away, passes its threshold.
+
+- **Almost every firing is the neuron's own reading passing the threshold:** 97% of query firings and 98.5%
+  of key firings. Only 3% / 1.5% fire because other neurons pushed them up.
+- **What the other neurons do is cancel.** On their own reading 21 neurons per token would fire. The others
+  hold back 19% / 17% of those, which leaves the 17.5 that fire.
+- **Who cancels whom follows the sparse-coding pattern.** A neuron is pushed down when a neuron with a similar
+  reading fires and pushed up when one with an opposite reading fires (correlation between an adjustment and
+  the similarity of the two readings: -0.64 for queries, -0.62 for keys). Only neurons that fired in the first
+  guess send anything, and the first guess is strict: 14 neurons per token. Half of what a neuron receives
+  comes from about 41 of the other 255.
+- **The layer depends on the cancelling.** Switching parts off in the trained layer, with no retraining:
+
+| Second pass, with a part switched off | Attention-pattern KL | Neurons firing (Q / K) |
+|---|---|---|
+| As trained | 0.157 | 17.8 / 17.8 |
+| No neuron pushed up (negative adjustments only) | 0.192 (+22%) | 15.6 / 15.8 |
+| No neuron held back (positive adjustments only) | 0.365 (+132%) | 23.8 / 23.3 |
+| No adjustments at all (own reading only) | 0.368 (+134%) | 21.3 / 21.1 |
+
+  This shows what the trained layer leans on, not what a layer trained without that part would reach: the
+  matched control, trained with no second pass, gets 0.191, not 0.368.
+
+**Two corrections, both mine.** First I wrote here that the adjustments were mostly negative; that came from
+the 10M screen's matrix (72% / 59% of entries negative, against 53% / 51% in this run). Then I wrote that the
+second pass "recruits far more than it silences" and that the added firings were near misses tipped over by
+other neurons. The counts behind that are right (the second pass silences 3% of the first guess, and 23% /
+22% of the final firing was not in the first guess), but they compare against the first guess, which has its
+own stricter threshold. Of those added firings, 87% / 94% pass the final threshold on the neuron's own
+reading, without help. Measured against the neuron's own reading, the 10M and 100M runs do the same thing
+(the 10M run holds back 36% / 25% and pushes up 3%); what changed with length is how strict the first guess is.
 
 - **20% better than the previous best on both numbers** (19.7% / 19.8%, both trimmed to the cap), and 38%
   better than the plain reproduction. Ahead at every check from the first (10M: 0.212 against 0.268) and
@@ -1041,9 +1063,10 @@ screen (72% / 59% negative, 14% of the first guess silenced) and is not true of 
   against 354 for the previous best and 240 for the plain run (the post: 322), and the pairs pull against
   each other more (cancellation 1.92 against 1.60 and 1.46; the post: 1.60). The number of neurons firing
   at each end of a link is unchanged, so the same neurons are being combined in a more tangled way.
-- **A neuron is harder to explain.** In the plain design a neuron fires when one weighted sum of the input
-  passes a threshold. Here its input also depends on which of the other 255 neurons in its head fired
-  first, and for about a fifth of its firings that is what tipped it over the threshold. A first look at
+- **A neuron is somewhat harder to explain.** In the plain design a neuron fires when one weighted sum of
+  the input passes a threshold. Here that is still true of 97% to 98% of its firings, but about 18% of the
+  times its own sum passes the threshold, other neurons of its head cancel it, so "why did it not fire here"
+  now has a second kind of answer. A first look at
   what the neurons fire on (`analysis/explorer_stats.py`: the most common token is 7.5% of a typical
   neuron's strongest firings, against 7.0% for both earlier runs; seven cards read from each) shows no
   difference in kind, which is weak evidence. Whether they still mean one thing each is open.

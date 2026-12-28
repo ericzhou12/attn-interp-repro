@@ -14,7 +14,11 @@ reads S directly and reports, for the query side and the key side:
 - what it does on text: how much of the first guess the second pass silences, how much of the final firing was not
   in the first guess, and the size of the shift S z1 against the spread of the neuron's input;
 - what the newly recruited firings are: how far under its threshold the neuron's own first read was on those tokens
-  (a near miss, or nowhere near), and how much of the final activation they carry.
+  (a near miss, or nowhere near), and how much of the final activation they carry;
+- the same against the neuron's own read at the second pass's threshold (u + b, with S z1 left out), which is the
+  fair reference for what the other neurons do to it: the first guess has its own, stricter threshold, so "not in
+  the first guess" does not mean "fired because of other neurons". How many neurons would fire on their own read,
+  how many of those the other neurons hold back, and how many final firings needed a push from other neurons.
 
 CPU only: it reads the activation cache and the checkpoint, not the model. About a minute for 40 sequences.
 """
@@ -84,6 +88,7 @@ def text_stats(state: dict, chunks) -> dict:
     zero = lambda: torch.zeros(shape, dtype=torch.float64)
     n, z1_sum, first, final, both, shift_sum, shift_abs, v_sum, v_sq = 0, zero(), zero(), zero(), zero(), zero(), zero(), zero(), zero()
     p1_sum, p1_sq, act_all, act_new, miss = zero(), zero(), 0.0, 0.0, torch.zeros(MISS_BINS, dtype=torch.float64)
+    own, own_final, own_new = 0.0, 0.0, 0.0             # firings on the neuron's own read at the second threshold
     for x in chunks:
         u = torch.einsum("td,hnd->thn", x.float(), st["W"])
         p1 = u * st["lat_scale"] + st["lat_shift"] + st["b"]    # the first pass's value: it fires where this is positive
@@ -91,6 +96,10 @@ def text_stats(state: dict, chunks) -> dict:
         shift = torch.einsum("thm,hnm->thn", z1, S)
         v = u + shift                                   # the second pass's read; the neuron fires where v + b > 0
         f1, f2 = z1 > 0, v + st["b"] > 0
+        f0 = u + st["b"] > 0                            # would fire on its own read, with S z1 left out
+        own += f0.sum().item()
+        own_final += (f0 & f2).sum().item()
+        own_new += (f0 & f2 & ~f1).sum().item()
         n += len(x)
         z1_sum += z1.sum(0)
         first += f1.sum(0)
@@ -127,7 +136,12 @@ def text_stats(state: dict, chunks) -> dict:
             # the recruited firings (final pass only): their share of all final activation, and how far under its
             # threshold the neuron's first-pass value was there (same units as spread_of_first_pass_median)
             "share_of_final_activation_new": act_new / max(act_all, 1e-30), "spread_of_first_pass_median": spread1,
-            "recruited_under_threshold": {"median": under(0.5), "p90": under(0.9)} if miss.sum() > 0 else None}
+            "recruited_under_threshold": {"median": under(0.5), "p90": under(0.9)} if miss.sum() > 0 else None,
+            # against the neuron's own read at the second pass's threshold (u + b > 0, with S z1 left out)
+            "own_read_firing_per_token": own / n / shape[0],
+            "share_of_own_read_held_back": 1 - own_final / max(own, 1),          # above threshold alone, silent in the end
+            "share_of_final_firing_pushed_up": 1 - own_final / max(final.sum().item(), 1),   # fires only with the others' help
+            "share_of_new_with_own_read_above": own_new / max(final.sum().item() - both.sum().item(), 1)}
 
 
 def main() -> None:
@@ -169,6 +183,10 @@ def main() -> None:
             print(f"  recruited firings carry {100 * t['share_of_final_activation_new']:.0f}% of the final activation; the neuron's own "
                   f"first value was under its threshold by {r['median']:.2f} at the median and {r['p90']:.2f} at the 90th percentile "
                   f"(that value's spread over text: {t['spread_of_first_pass_median']:.2f})")
+        print(f"  against its own read at the second threshold: {t['own_read_firing_per_token']:.1f} would fire per token; the other "
+              f"neurons hold back {100 * t['share_of_own_read_held_back']:.0f}% of those, and {100 * t['share_of_final_firing_pushed_up']:.1f}% "
+              f"of the final firing needed their push; of the firings not in the first guess, "
+              f"{100 * t['share_of_new_with_own_read_above']:.0f}% were above the second threshold on their own read")
     if a.out:
         Path(a.out).write_text(json.dumps(res, indent=1) + "\n")
         print(f"wrote {a.out}")

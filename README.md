@@ -77,7 +77,7 @@ Checked on the real Qwen3-1.7B weights (Apple MPS, float32), all logged in `docs
   worse than the full design. The same reader with the projection trained does not train properly
   (0.492 / 0.0187, with dead key neurons). See `docs/REPORT.md`, "Cutting the cost".
 
-Checked only on tiny randomly initialised Qwen3 and Qwen3.5 models (562 tests, `bash scripts/check.sh`;
+Checked only on tiny randomly initialised Qwen3 and Qwen3.5 models (569 tests, `bash scripts/check.sh`;
 toy, they say nothing about real models):
 
 - The hand-written attention forward pass matches the library's output.
@@ -227,8 +227,11 @@ Other analysis scripts: `analysis/controls.py` (what cruder changes to the layer
 `analysis/stability_origin.py` (were two seeds' matching neurons already paired before training),
 `analysis/trainlog.py` (reads the training-loss lines back out of a run's log),
 `analysis/reader_health.py` (what state a run's neurons are in, and how hard one optimizer step hits it),
-`analysis/pair_metrics.py` (the post's pair metrics: cancellation and how many pairs carry a strong link) and
-`analysis/links_by_layer.py` (how many strong links the original model has at each layer).
+`analysis/pair_metrics.py` (the post's pair metrics: cancellation and how many pairs carry a strong link),
+`analysis/links_by_layer.py` (how many strong links the original model has at each layer),
+`analysis/lateral_matrix.py` (what the second pass of a `--lateral` run does: which neurons adjust which, and how
+often a neuron is held back or pushed up) and `analysis/lateral_ablation.py` (the same layer re-measured with parts of
+the second pass switched off).
 
 `bash scripts/train_guarded.sh OUT_DIR [train.py flags]` trains one run and stops it if held-out
 attention-pattern KL rises at two evals in a row and is more than 5% above the run's best eval. It keeps

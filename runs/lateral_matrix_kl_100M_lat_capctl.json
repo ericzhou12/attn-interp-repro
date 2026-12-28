@@ -70,7 +70,11 @@
    "recruited_under_threshold": {
     "median": 0.105,
     "p90": 0.245
-   }
+   },
+   "own_read_firing_per_token": 21.16466261340726,
+   "share_of_own_read_held_back": 0.18939465823563129,
+   "share_of_final_firing_pushed_up": 0.030427520455419854,
+   "share_of_new_with_own_read_above": 0.8676675793745318
   }
  },
  "key": {
@@ -140,7 +144,11 @@
    "recruited_under_threshold": {
     "median": 0.115,
     "p90": 0.255
-   }
+   },
+   "own_read_firing_per_token": 20.860515372983873,
+   "share_of_own_read_held_back": 0.17127869353523928,
+   "share_of_final_firing_pushed_up": 0.014564183342859471,
+   "share_of_new_with_own_read_above": 0.9361222874928238
   }
  }
 }

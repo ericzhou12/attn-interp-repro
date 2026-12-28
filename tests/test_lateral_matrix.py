@@ -71,3 +71,25 @@ def test_recruited_firings_are_measured():
     assert 0 < r["median"] <= r["p90"] < 4
     assert 0 < t["share_of_final_activation_new"] < t["share_of_final_firing_new"]  # recruited firings are the weak ones
     assert t["spread_of_first_pass_median"] > 0
+
+
+def test_own_read_frame_separates_a_strict_first_guess_from_help_by_others():
+    # no neuron acts on another, but the first guess is stricter than the second threshold: every firing "new against
+    # the first guess" is then the neuron's own read passing the looser threshold, and nothing is pushed up or held back
+    st = toy_state()
+    st["lat_shift"] = torch.full_like(st["lat_shift"], -0.8)
+    t = text_stats(st, chunks())
+    assert t["first_guess_firing_per_token"] < t["final_firing_per_token"]
+    assert t["share_of_final_firing_new"] > 0
+    assert t["own_read_firing_per_token"] == t["final_firing_per_token"]
+    assert t["share_of_own_read_held_back"] == 0 and t["share_of_final_firing_pushed_up"] == 0
+    assert t["share_of_new_with_own_read_above"] == 1
+
+
+def test_own_read_frame_counts_what_inhibition_holds_back():
+    st = toy_state()
+    st["S"] = torch.full_like(st["S"], -5.0)
+    st["S"].diagonal(dim1=1, dim2=2).zero_()
+    t = text_stats(st, chunks())
+    assert t["share_of_own_read_held_back"] > 0.5      # most neurons above threshold alone end up silent
+    assert t["share_of_final_firing_pushed_up"] == 0   # a negative shift cannot push a neuron over

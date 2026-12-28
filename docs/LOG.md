@@ -2819,3 +2819,59 @@ other two runs. Qwen/Qwen3-1.7B layer 12, seed 0, 7% cap, 100M token-steps.
 - Started at 07:54: `caffeinate -s -i python cache_acts.py --tokens 32e6 --out ~/.cache/qkn/Qwen3-1.7B_L12_32M`
   (extends a copy of the 16M-token cache to 32M tokens; the first 16M are checked against the dataset stream
   before new sequences are added; the 24 held-out documents are the same and come before any training text).
+
+### 2026-12-28: which part of the second pass the best run depends on, and a second correction (08:06)
+
+No GPU run of training. Two CPU analyses of `runs/kl_100M/lat_capctl/ckpt_trimmed.pt` (Qwen/Qwen3-1.7B layer 12,
+seed 0, 7% cap, 100M token-steps; the best run, every neuron trimmed to the cap).
+
+- commands: `python analysis/lateral_ablation.py runs/kl_100M/lat_capctl --cache ~/.cache/qkn/Qwen3-1.7B_L12 --ckpt ckpt_trimmed.pt --out runs/lateral_ablation_kl_100M_lat_capctl.json`
+  (new script; 24 held-out documents, the model loaded up to layer 12 on the CPU), and
+  `python analysis/lateral_matrix.py runs/kl_100M/lat_capctl --cache ~/.cache/qkn/Qwen3-1.7B_L12 --ckpt ckpt_trimmed.pt --seqs 40 --out runs/lateral_matrix_kl_100M_lat_capctl.json`
+  (40 cached sequences the run trained on; four new numbers, the rest unchanged). The same on `runs/kl_r5/lat`
+  (10M, not saved to a file) for the comparison below.
+- A two-pass neuron fires where (u + b) + (S z1) is positive: its own read of the input against its threshold,
+  plus what the neurons of its head that fired in the first guess add or take away. The ablation switches parts
+  of that off in the trained layer, changing no weight, and re-measures on held-out text:
+
+| Variant (query and key side together) | Attention-pattern KL | Against as trained | Firing Q / K per token |
+|---|---|---|---|
+| as trained | 0.1573 | | 17.8 / 17.8 |
+| negative entries of S only (no neuron pushed up) | 0.1923 | +22% | 15.6 / 15.8 |
+| neurons outside the first guess kept silent | 0.1868 | +19% | 13.8 / 13.8 |
+| positive entries of S only (no neuron held back) | 0.3651 | +132% | 23.8 / 23.3 |
+| S z1 left out (own read only) | 0.3679 | +134% | 21.3 / 21.1 |
+| the first guess written out in place of the second firing | 0.4225 | +169% | 14.1 / 14.1 |
+
+  The first row reproduces the run's own trimmed evaluation (0.1573), which checks the script.
+- **The trained layer depends on the holding back.** Without the negative entries it is as bad as with no second
+  pass at all (0.365 and 0.368). Without the positive entries it loses 22%.
+- **Correction to the 06:30 and 06:36 entries, and to the report and page written from them.** I wrote that on
+  text the second pass "recruits far more than it silences" and that the added firings are "near misses" which
+  the other neurons tip over the threshold. The counts were right; the reading was wrong. Those counts compare
+  the final firing with the first guess, and the first guess has its own, stricter threshold (14 neurons fire per
+  token in it, where 21 would fire on the same read at the final threshold). So a neuron "not in the first guess"
+  is mostly one whose own read passes the final threshold without help. Measured against the neuron's own read at
+  the final threshold (u + b), query / key side:
+  - 21.2 / 20.9 neurons per token would fire on their own read. The other neurons hold back 19% / 17% of them.
+  - 97.0% / 98.5% of the final firings are neurons whose own read is above the threshold. 3.0% / 1.5% fire only
+    because other neurons pushed them up.
+  - Of the firings not in the first guess, 87% / 94% were above the final threshold on their own read.
+  So the second pass is mostly a veto: each neuron proposes itself on a looser threshold, and neurons that fired
+  confidently in the first guess cancel 17% to 19% of those proposals, most strongly for neurons whose read resembles
+  theirs. That is the "explaining away" of sparse coding, as the matrix's sign pattern already said.
+- The 10M run reads the same way in this frame (`runs/kl_r5/lat`: 25.2 / 20.5 would fire on their own read, 36% /
+  25% held back, 3.1% / 3.4% of the final firing pushed up). The difference I reported between the two lengths
+  ("mostly inhibition at 10M, mostly recruiting at 100M") was the first guess becoming stricter with training
+  (17.3 firing per token at 10M, 14.1 at 100M), not the second pass changing what it does.
+- What follows for reading a neuron: in 97% to 98% of its firings a two-pass neuron fires where its own weighted
+  sum of the input passes its threshold, as a one-pass neuron does. What the other neurons add is which of those
+  firings are cancelled. That is easier to state than "recruited by context", which I wrote before.
+- What this cannot show: an ablation says what the trained layer leans on, not what a layer trained without that
+  part would reach. For "no second pass at all" the matched control is the answer (0.1909, not 0.368). The +19%
+  and +22% rows also fire fewer neurons, which costs KL by itself (13.8 against 17.8 firing is worth about +13%
+  on the firing-count line). One run, one seed.
+- Code: `analysis/lateral_ablation.py` (new), `tests/test_lateral_ablation.py` (5, toy);
+  `analysis/lateral_matrix.py` `text_stats` now also returns `own_read_firing_per_token`,
+  `share_of_own_read_held_back`, `share_of_final_firing_pushed_up` and `share_of_new_with_own_read_above`
+  (2 more toy tests).
