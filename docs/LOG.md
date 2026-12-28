@@ -2347,3 +2347,35 @@ judge key neurons against the key cap. Off by default (old runs unchanged); run 
   number of pairs behind a score changes with the split, so that has to be reported beside the KL.
 - Who wrote it: an Opus 5.6 agent was stopped by a safety classifier before changing anything; an Opus 5.5 agent
   wrote it with 18 tests and rebased it onto the router option. Applied by the main session; 495 tests pass.
+
+### 2026-12-28: end-to-end fine-tune, Qwen/Qwen3-1.7B layer 12, --train dec, seed 0
+
+- command: `python finetune_e2e.py runs/kl_100M/pin_qk --cache ~/.cache/qkn/Qwen3-1.7B_L12 --out runs/e2e/dec_w50 --tokens 1e6 --eval-every 0.5e6 --train dec --w-e2e 50 --lr 1e-3 --device mps`
+- from: `runs/kl_100M/pin_qk/ckpt_last.pt` (pinqk+e2e_dec)
+- loss: 50 x next-token KL at 256 positions per sequence + 1 x attention-pattern KL + 1 x block-output NMSE; lr 0.001, batch 2, 789504 parameters trained
+- data: token ids of `~/.cache/qkn/Qwen3-1.7B_L12`, 1.00M training tokens (0.062 epochs over 16.00M), 24576 held-out tokens
+- before: kl_next_token 0.006822, kl_attn_pattern 0.1956, attn_output_nmse 0.1069, q_neurons_active_per_token 16.88, k_neurons_active_per_token 16.68, q_dead_fraction 0, k_dead_fraction 0
+- after: kl_next_token 0.00708, kl_attn_pattern 0.2061, attn_output_nmse 0.1147, q_neurons_active_per_token 16.88, k_neurons_active_per_token 16.68, q_dead_fraction 0, k_dead_fraction 0
+- speed: 636 training tokens/s on mps
+- results: `runs/e2e/dec_w50/results.json`
+
+### 2026-12-28: reading of the first end-to-end fine-tune: worse, and why (00:55)
+
+The run's own entry is above (`runs/e2e/dec_w50`): 1M tokens from `runs/kl_100M/pin_qk`, output side only (which
+neurons fire cannot change), loss 50 x next-token KL + the two local terms, lr 1e-3, batch 2.
+
+- numbers (held-out): next-token KL 0.00682 at the start, 0.00740 at 0.5M tokens, **0.00708 at the end**;
+  attention-pattern KL 0.1956, 0.2107, 0.2061; block-output error 0.107, 0.120, 0.115. Firing unchanged (16.9 /
+  16.7), as designed. So every number ended worse than it started, by 4% to 7%.
+- Reading: this is not evidence about end-to-end training. The checkpoint is the end of a run whose learning rate
+  had cooled to zero; restarting it at 1e-3 with 2 sequences per step makes the optimizer take 488 noisy steps of
+  full size, which moves the weights off their optimum by more than the new loss term pulls them towards a better
+  one. The earlier 0.2M-token smoke run at lr 1e-4 changed nothing in either direction (0.00681).
+- Next: one run at lr 5e-5 (`runs/e2e/dec_w50_lr5e-5`, same otherwise), where noise accumulates about twenty times
+  more slowly while a consistent push from the new term still adds up. If that does not lower next-token KL, a
+  short fine-tune of the output side is not a lever here, and a real test needs millions of tokens at about 700
+  tokens per second. The all-parameter fine-tune that was queued at lr 3e-4 was taken out: it would have the same
+  problem.
+- Slip, no harm done: the command I used to cancel that queued run matched the queue's own shell and stopped the
+  queue early. Its two screens (`ench1024`, `capctl`) kept running, and the rest was re-queued behind them by
+  process id. Nothing ran twice or at the same time.
