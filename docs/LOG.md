@@ -2657,3 +2657,70 @@ The screen's own entry is above (`runs/kl_r5/lat_capctl`). 10M token-steps, seed
   To beat: `runs/kl_100M/pin_qk`, 0.1956 / 0.00682 (0.1959 / 0.00683 trimmed), at lr 6e-4 without the two changes.
   Three things differ from that run (learning rate, second pass, controller), so the 100M comparison shows the
   design as a whole, not each part.
+
+### 2026-12-28: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --out runs/kl_100M/lat_capctl --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --lr 1.2e-3 --pin qk --lateral --cap-mode control`
+- variant: pinqk_capctl_lat (256 neurons/head, full encoder W, two passes with lateral weights S); neuron params 237.6% of native Q+K (14951424 stored, 14951424 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 100.00M training tokens (6.25 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.005387, kl_attn_pattern 0.1547, attn_output_nmse 0.08359, q_neurons_active_per_token 18.2, k_neurons_active_per_token 18.13, q_dead_fraction 0, k_dead_fraction 0
+- results: `runs/kl_100M/lat_capctl/results.json`
+
+### 2026-12-28: the 100M run of the second-pass design, read with the cap enforced (06:25)
+
+The run's own entry is above (`runs/kl_100M/lat_capctl`, 03:58 to 05:57, ran to the end, no early stop).
+Qwen/Qwen3-1.7B layer 12, seed 0, 7% cap, 100M token-steps from the 16M-token cache, 24 held-out documents.
+
+| Run (100M token-steps) | Attention-pattern KL | Next-token KL | Firing Q / K per token | Size |
+|---|---|---|---|---|
+| plain reproduction (`runs/Qwen3-1.7B_L12_cap0.07_seed0`) | 0.2531 | 0.00879 | 13.0 / 12.9 | 213% |
+| standardised, lr 6e-4 (`runs/kl_100M/pin_qk`), trimmed | 0.1959 | 0.00683 | 16.6 / 16.2 | 213% |
+| second pass + controller, lr 1.2e-3, as trained | 0.1547 | 0.00539 | 18.2 / 18.1 | 238% |
+| **the same, trimmed to the cap** | **0.1573** | **0.00548** | 17.5 / 17.5 | 238% |
+| the post's row (its own text, its own recipe) | 0.200 | 0.0062 | not given | 213% |
+
+- commands: `python analysis/firing_rates.py runs/kl_100M/lat_capctl --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seqs 200 --trim ckpt_trimmed.pt --out runs/firing_rates_kl_100M_lat_capctl.json`
+  (CPU), `python analysis/seen_vs_unseen.py runs/kl_100M/lat_capctl --cache ~/.cache/qkn/Qwen3-1.7B_L12 --ckpt ckpt_trimmed.pt --groups 4 --out runs/kl_100M/lat_capctl/trimmed_eval.json`
+  (GPU), `python analysis/pair_metrics.py runs/kl_100M/pin_qk runs/kl_100M/lat_capctl/ckpt_trimmed.pt --cache ~/.cache/qkn/Qwen3-1.7B_L12 --threads 6 --out runs/pair_metrics_kl_100M_lat_capctl.json`
+  (CPU), `python analysis/per_head_kl.py runs/kl_100M/pin_qk DIR --cache ~/.cache/qkn/Qwen3-1.7B_L12 --out runs/per_head_kl_kl_100M_lat_capctl.json`
+  (CPU; DIR is a folder holding the trimmed checkpoint under the name `ckpt_last.pt`).
+- The cap. As trained the controller overshoots as it did at 10M: median rate 7.10% / 6.95%, 61% / 45% of
+  neurons over 7%, largest 8.6%. Trimming lowered 2,511 query and 931 key biases. Counted on 200 other
+  sequences the trimmed layer fires 17.5 / 17.5 per token (17.9 allowed); a third of its neurons are still a
+  little over 7% there (largest 8.3%), which is what sitting exactly at the cap looks like on a fresh sample,
+  and 1.1% / 0.8% of all firing is above the cap. Only the trimmed row counts.
+- Against the earlier best (standardised, trimmed): **-19.7% / -19.8%**. Against the plain reproduction:
+  -37.9% / -37.7%. It fires 6% more neurons per token than the earlier best, both inside the cap; the
+  firing-count line puts that at about 3%, so about 17% is at equal firing.
+- Ahead at every eval (10M: 0.212 against 0.268; 50M: 0.168 against 0.208) and still falling at the end
+  (0.1571 to 0.1547 over the last 10M token-steps).
+- Every head improves, by 18% to 25%. The spread over attention rows keeps its shape (the worst tenth of rows
+  carries 26% of the KL in both runs).
+- Not broken: next-token KL 0.0055 is a twelfth of what deleting this layer's attention costs (0.0625).
+- What it costs in readability, by the pair measures (trimmed checkpoint, 31,563 strong links): 434 neuron
+  pairs carry 80% of a strong link's score, against 354 for the earlier best and 240 for the plain run (post:
+  322); cancellation 1.92 against 1.60 and 1.46 (post: 1.60). So each link is spread over more pairs and more
+  of them pull against each other. Neurons active at a link's two ends are the same (21 / 28 against 20 / 28).
+- Memorising. On training text the trimmed layer is 4.7% / 22% better than on held-out text (0.1499 / 0.00425
+  on four groups of 24 training sequences, range 0.00390 to 0.00454 on next-token KL). The earlier best was
+  4.8% / 17%, the plain run 2.7% / 9.5%. So the next-token gap between seen and unseen text keeps growing as
+  the fit improves. The run makes 6.25 passes over 16M tokens; a larger cache is the direct test.
+- What this comparison cannot show: which of the three differences from the earlier best did the work (twice
+  the learning rate, the second pass, the controller). At 10M token-steps they were worth about 9%, 8% and
+  4%, and a short run favours a high learning rate more than a long one does. One seed. The post's row is
+  measured on its own held-out text and with its own recipe, so "below the post's numbers" is not a
+  like-for-like claim. The neurons themselves have not been read: with a second pass a neuron's firing
+  depends on up to 255 neighbours' first guesses, which is harder to explain than one linear read.
+- Started at 06:12, the matched control: `bash scripts/train_guarded.sh runs/kl_100M/pin_qk_lr1.2e-3 --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --lr 1.2e-3 --pin qk`
+  (the earlier best at this run's learning rate, no second pass, no controller; ends about 07:50). The gap
+  between it and this run is what the second pass and the controller add at 100M.
+- Neurons read, a first look (`python analysis/export_explorer.py DIR --cache ~/.cache/qkn/Qwen3-1.7B_L12 --device cpu --out FILE`
+  on the trimmed checkpoint, then `analysis/explorer_stats.py`, stored in `runs/explorer_stats_kl_100M_lat_capctl.json`):
+  for half of the 1,240 neurons that matter in the sampled scores the most common token is under 7.5% of the 200
+  strongest firings (7.0% for both earlier runs), and 2.3% are one-word neurons (3.5% plain, 4.8% standardised).
+  The 40 largest pairs carry 51% of a typical score's positive credit (69% plain, 59% standardised). Seven cards
+  picked at random from this run and seven from the standardised run were read and look alike in kind (some
+  topical, such as cancer / federal / nicotine or mg / iPhone, some punctuation, some diffuse). Weak evidence;
+  it sees tokens, not meanings, and says nothing about what the second pass does to a neuron's meaning.
+- Page: the "closer" section now shows this run (third line on the full-run chart, tiles, a paragraph on what
+  the design is and one on what it costs). `analysis/runs.json` has `kl_best`; `closer.best` in `data.js`.

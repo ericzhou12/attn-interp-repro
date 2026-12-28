@@ -1,0 +1,32 @@
+{
+  "run": "runs/kl_100M/lat_capctl",
+  "ckpt": "ckpt_trimmed.pt",
+  "sequences_per_group": 24,
+  "unseen": {
+    "kl_attn_pattern": 0.1572546809911728,
+    "kl_next_token": 0.005476300313603133,
+    "attn_output_nmse": 0.08503961687286694
+  },
+  "seen": [
+    {
+      "kl_attn_pattern": 0.14474359589318433,
+      "kl_next_token": 0.0038960914437969527,
+      "attn_output_nmse": 0.07918270428975423
+    },
+    {
+      "kl_attn_pattern": 0.1489685537914435,
+      "kl_next_token": 0.004538455706400176,
+      "attn_output_nmse": 0.07872406641642253
+    },
+    {
+      "kl_attn_pattern": 0.15159441158175468,
+      "kl_next_token": 0.00433495871645088,
+      "attn_output_nmse": 0.07908875433107217
+    },
+    {
+      "kl_attn_pattern": 0.15443232531348863,
+      "kl_next_token": 0.004217580930950741,
+      "attn_output_nmse": 0.08080218608180682
+    }
+  ]
+}

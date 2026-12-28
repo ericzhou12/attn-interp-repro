@@ -39,10 +39,16 @@ From the post's comparison table, Qwen3-1.7B layer 12, 100M tokens:
 | This repo, 5% cap, seed 0 | 0.0105 | 0.297 | not run (needs a second 5% seed) |
 | This repo, before any training | | | 47.2% / 40.6% |
 | This repo, 7% cap, neuron inputs standardised (`--pin qk`), seed 0 | 0.0068 | 0.196 | not run |
+| This repo, 7% cap, standardised + second pass + cap controller, cap enforced, seed 0 | 0.0055 | 0.157 | not run |
 
-This repo's rows are AdamW, 16M cached tokens read 6.25 times. The last row is a changed recipe, not a reproduction: it
-standardises every neuron's input before its threshold, which the post does for key neurons only (see K-pinning under
-known differences, and "Lowering the KL" in `docs/REPORT.md`). The plain 7% rows are 42% and 27% above the post's row, and the
+This repo's rows are AdamW, 16M cached tokens read 6.25 times. The last two rows are changed designs, not reproductions.
+The first standardises every neuron's input before its threshold, which the post does for key neurons only (see K-pinning
+under known differences). The second adds a second pass in which the neurons of a head adjust each other's input
+(`--lateral`), a controller that holds each neuron at the cap (`--cap-mode control`) and twice the learning rate; it is
+238% of the original query and key size against 213%, its neurons were trimmed to the cap after training
+(`analysis/firing_rates.py --trim`), and each strong attention link rests on more neuron pairs than in the plain runs
+(434 against 240). Both are measured on this repo's held-out text, so neither is a like-for-like comparison with the
+post's rows. See "Lowering the KL" in `docs/REPORT.md`. The plain 7% rows are 42% and 27% above the post's row, and the
 5% row is 42% and 25% above its row. So the level does not reproduce, but the step from one row to the other does:
 tightening the cap from 7% to 5% raises next-token KL by 19% in both, and attention-pattern KL by 17% here against 18.5%
 in the post. The two seeds agree to within 1%, so the gap is not run-to-run noise. The two seeds share more neurons before training than after
