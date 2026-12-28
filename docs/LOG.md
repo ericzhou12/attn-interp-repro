@@ -2302,3 +2302,32 @@ No GPU run.
   instead, and in toy runs they fired at 7.5% to 7.8% when training held 7.0% to 7.1%. The same mismatch probably
   explains part of why the penalty runs have about one neuron in ten slightly over the cap. With the controller
   about half the neurons could end slightly over it; `--trim` brings them back.
+
+### 2026-12-28: a router over blocks of neurons (`--experts`), a mixture of experts; built, not yet run on the GPU (00:40)
+
+No GPU run. This is the idea Eric suggested on 2026-12-27 ("throwing in an MOE"). It exists for sparse
+autoencoders as Switch sparse autoencoders (Mudide et al. 2024), where a router picks one of several expert
+dictionaries per input; there it was slightly worse than one flat dictionary of the same total size and cheaper to
+run.
+
+- What it does: each head's neurons are split into E equal blocks. A router per side and head (`R x + r0`) sends
+  each token to one block, and only that block's neurons may fire. Hard choice in the forward pass, gradient
+  through the softmax (straight-through), plus a balance term (weight 10) that keeps the blocks' token shares
+  equal. With 1,024 neurons and E = 4 each block starts as one complete ICA basis, so at zero bias the layer is
+  exact whichever block is picked. The cap keeps its meaning (a neuron's rate over ALL tokens), so 1,024 neurons,
+  4 blocks and a 1.75% cap allow the same 17.9 firing per head per token as 256 neurons at 7%.
+- Router start: k-means with E clusters on the head's own original query or key vectors, then offsets adjusted
+  until each block gets an equal share of the calibration tokens.
+- Check of that start on real data, no training (by the agent, CPU; Qwen/Qwen3-1.7B layer-12 cached inputs,
+  E = 4): block shares 0.248 to 0.252 on the 200k calibration tokens, and 0.17 to 0.36 per head and block on 100
+  later sequences it had not seen. Mean winning probability 0.57 (queries) and 0.45 (keys).
+- Who wrote it: an Opus 5.6 agent was stopped by a safety classifier after one untested draft edit; an Opus 5.5
+  agent read that draft, kept what was sound, finished it with 66 tests, and rebased it onto the two options that
+  landed first. Applied by the main session; 477 tests pass, the default-path fingerprint tests untouched.
+- Combinations: works with `--pin` (statistics over the tokens routed to a neuron's block), `--cap-mode control`
+  and `--out-bias`; refuses `--enc-hidden`, `--enc-rank` and `--act jump`. `firing_rates.py`, `reader_health.py`,
+  `compress_posthoc.py` and `reading_path.py --full` refuse such checkpoints.
+- Prior before the screen: low. A flat layer of 512 neurons was no better than 256 at equal firing (entry above),
+  and a routed layer is a flat one with a restriction. Known weak points: the rate penalty is 16 times weaker at
+  a 1.75% cap for the same relative overshoot (toy single neurons reached 3.6 to 3.9 times the cap, with 12% to 16%
+  dead, toy), and a block that loses its tokens stops learning.
