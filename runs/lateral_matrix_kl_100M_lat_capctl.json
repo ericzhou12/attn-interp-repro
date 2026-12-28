@@ -64,7 +64,13 @@
    "mean_abs_shift": 0.2958298541126667,
    "spread_of_second_read_median": 1.009870239514696,
    "senders_for_half_median": 41.0,
-   "senders_for_80pct_median": 107.0
+   "senders_for_80pct_median": 107.0,
+   "share_of_final_activation_new": 0.0806774146250483,
+   "spread_of_first_pass_median": 1.01034282528019,
+   "recruited_under_threshold": {
+    "median": 0.105,
+    "p90": 0.245
+   }
   }
  },
  "key": {
@@ -128,7 +134,13 @@
    "mean_abs_shift": 0.24558835436290527,
    "spread_of_second_read_median": 1.0058785146295135,
    "senders_for_half_median": 41.0,
-   "senders_for_80pct_median": 109.0
+   "senders_for_80pct_median": 109.0,
+   "share_of_final_activation_new": 0.08181061765606133,
+   "spread_of_first_pass_median": 1.0061837169933232,
+   "recruited_under_threshold": {
+    "median": 0.115,
+    "p90": 0.255
+   }
   }
  }
 }

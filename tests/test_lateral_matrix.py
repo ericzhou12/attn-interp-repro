@@ -58,3 +58,16 @@ def test_one_sender_is_found():
     st["S"][:, :, 0] = -1.0  # only neuron 0 sends anything
     t = text_stats(st, chunks())
     assert t["senders_for_half_median"] == 1 and t["senders_for_80pct_median"] == 1
+
+
+def test_recruited_firings_are_measured():
+    st = toy_state()
+    t0 = text_stats(st, chunks())
+    assert t0["recruited_under_threshold"] is None and t0["share_of_final_activation_new"] == 0
+    st["S"] = torch.full_like(st["S"], 0.4)  # every firing pushes every neuron on
+    t = text_stats(st, chunks())
+    assert t["share_of_final_firing_new"] > 0 and t["share_of_first_guess_silenced"] == 0
+    r = t["recruited_under_threshold"]
+    assert 0 < r["median"] <= r["p90"] < 4
+    assert 0 < t["share_of_final_activation_new"] < t["share_of_final_firing_new"]  # recruited firings are the weak ones
+    assert t["spread_of_first_pass_median"] > 0

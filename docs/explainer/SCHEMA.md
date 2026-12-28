@@ -235,6 +235,8 @@ under `kl_firing`, `kl_trimmed`, `kl_seen`, `kl_pairs`, `kl_cards` and `kl_best`
                  "read_correlation": -0.64,     // of an amount with the similarity of the two neurons' readings
                  "first_guess_firing": 14.1,    // neurons per token in the first pass
                  "silenced": 0.03, "new": 0.23, // of the first guess; of the final firing
+                 "new_activation": 0.08,        // share of the final activation carried by the new firings
+                 "under_threshold": 0.10,       // how far under its threshold a recruited neuron's own read was (median, in spreads)
                  "senders_for_half": 41 },      // neurons that carry half of what a neuron receives
       "key": { } }
   }

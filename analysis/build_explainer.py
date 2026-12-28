@@ -180,6 +180,8 @@ def closer(manifest: dict) -> dict:
                                       "first_guess_firing": lm[side]["text"]["first_guess_firing_per_token"],
                                       "silenced": lm[side]["text"]["share_of_first_guess_silenced"],
                                       "new": lm[side]["text"]["share_of_final_firing_new"],
+                                      "new_activation": lm[side]["text"].get("share_of_final_activation_new"),
+                                      "under_threshold": (lm[side]["text"].get("recruited_under_threshold") or {}).get("median"),
                                       "senders_for_half": lm[side]["text"]["senders_for_half_median"]}
                                for side in ("query", "key")}
         res["best"] = best

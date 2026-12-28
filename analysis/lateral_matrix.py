@@ -12,7 +12,9 @@ reads S directly and reports, for the query side and the key side:
   two neurons' read directions and between their write directions, and the mean entry for similar, unrelated and
   opposed pairs;
 - what it does on text: how much of the first guess the second pass silences, how much of the final firing was not
-  in the first guess, and the size of the shift S z1 against the spread of the neuron's input.
+  in the first guess, and the size of the shift S z1 against the spread of the neuron's input;
+- what the newly recruited firings are: how far under its threshold the neuron's own first read was on those tokens
+  (a near miss, or nowhere near), and how much of the final activation they carry.
 
 CPU only: it reads the activation cache and the checkpoint, not the model. About a minute for 40 sequences.
 """
@@ -31,6 +33,7 @@ from firing_rates import SKIP, pick_rows  # noqa: E402
 from qkn.cache import ActCache  # noqa: E402
 
 SIMILAR, UNRELATED = 0.3, 0.1  # cosine above SIMILAR: similar pair; below -SIMILAR: opposed; within UNRELATED of 0: unrelated
+MISS_BINS, MISS_MAX = 400, 4.0  # histogram of how far under the threshold a recruited neuron's first read was
 
 
 def quantiles(x: torch.Tensor, qs=(0.5, 0.9, 0.99)) -> list[float]:
@@ -80,9 +83,11 @@ def text_stats(state: dict, chunks) -> dict:
     S, shape = st["S"], st["b"].shape
     zero = lambda: torch.zeros(shape, dtype=torch.float64)
     n, z1_sum, first, final, both, shift_sum, shift_abs, v_sum, v_sq = 0, zero(), zero(), zero(), zero(), zero(), zero(), zero(), zero()
+    p1_sum, p1_sq, act_all, act_new, miss = zero(), zero(), 0.0, 0.0, torch.zeros(MISS_BINS, dtype=torch.float64)
     for x in chunks:
         u = torch.einsum("td,hnd->thn", x.float(), st["W"])
-        z1 = torch.relu(u * st["lat_scale"] + st["lat_shift"] + st["b"])
+        p1 = u * st["lat_scale"] + st["lat_shift"] + st["b"]    # the first pass's value: it fires where this is positive
+        z1 = torch.relu(p1)
         shift = torch.einsum("thm,hnm->thn", z1, S)
         v = u + shift                                   # the second pass's read; the neuron fires where v + b > 0
         f1, f2 = z1 > 0, v + st["b"] > 0
@@ -95,8 +100,17 @@ def text_stats(state: dict, chunks) -> dict:
         shift_abs += shift.abs().sum(0)
         v_sum += v.sum(0)
         v_sq += v.double().pow(2).sum(0)
+        p1_sum += p1.sum(0)
+        p1_sq += p1.double().pow(2).sum(0)
+        z, new = torch.relu(v + st["b"]), f2 & ~f1
+        act_all += z.sum().item()
+        act_new += z[new].sum().item()
+        miss += torch.histc((-p1[new]).clamp(max=MISS_MAX - 1e-6), bins=MISS_BINS, min=0, max=MISS_MAX).double()
     per_head = shape[-1]
     spread = (v_sq / n - (v_sum / n) ** 2).clamp_min(0).sqrt()        # of each neuron's second read, over tokens
+    spread1 = (p1_sq / n - (p1_sum / n) ** 2).clamp_min(0).sqrt().median().item()   # of the first pass's value
+    cum = miss.cumsum(0) / miss.sum().clamp_min(1)
+    under = lambda q: (int((cum < q).sum()) + 0.5) * MISS_MAX / MISS_BINS   # how far under the threshold, at this quantile
     # what neuron a receives from neuron m on average text: S[a, m] * mean first-guess activation of m
     recv = (S.double() * (z1_sum / n)[:, None, :]).abs()
     recv = recv.masked_fill(torch.eye(per_head, dtype=torch.bool), 0).sort(dim=-1, descending=True).values
@@ -109,7 +123,11 @@ def text_stats(state: dict, chunks) -> dict:
             "share_of_final_firing_new": 1 - both.sum().item() / max(final.sum().item(), 1),
             "mean_shift": (shift_sum / n).mean().item(), "mean_abs_shift": (shift_abs / n).mean().item(),
             "spread_of_second_read_median": spread.median().item(),
-            "senders_for_half_median": need(0.5).median().item(), "senders_for_80pct_median": need(0.8).median().item()}
+            "senders_for_half_median": need(0.5).median().item(), "senders_for_80pct_median": need(0.8).median().item(),
+            # the recruited firings (final pass only): their share of all final activation, and how far under its
+            # threshold the neuron's first-pass value was there (same units as spread_of_first_pass_median)
+            "share_of_final_activation_new": act_new / max(act_all, 1e-30), "spread_of_first_pass_median": spread1,
+            "recruited_under_threshold": {"median": under(0.5), "p90": under(0.9)} if miss.sum() > 0 else None}
 
 
 def main() -> None:
@@ -146,6 +164,11 @@ def main() -> None:
               f"the first guess, and {100 * t['share_of_final_firing_new']:.0f}% of the final firing was not in it; mean shift "
               f"{t['mean_shift']:+.2f}, mean size {t['mean_abs_shift']:.2f}; half of what a neuron receives comes from "
               f"{t['senders_for_half_median']:.0f} of the other {m['neurons_per_head'] - 1} neurons (80%: {t['senders_for_80pct_median']:.0f})")
+        r = t["recruited_under_threshold"]
+        if r:
+            print(f"  recruited firings carry {100 * t['share_of_final_activation_new']:.0f}% of the final activation; the neuron's own "
+                  f"first value was under its threshold by {r['median']:.2f} at the median and {r['p90']:.2f} at the 90th percentile "
+                  f"(that value's spread over text: {t['spread_of_first_pass_median']:.2f})")
     if a.out:
         Path(a.out).write_text(json.dumps(res, indent=1) + "\n")
         print(f"wrote {a.out}")

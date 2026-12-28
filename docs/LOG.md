@@ -2758,4 +2758,11 @@ checkpoint and the cache) reads the neuron-to-neuron matrix `S` of a `--lateral`
 - What this cannot show: whether the recruited firings are the ones that lower the KL; what a recruited firing
   means for reading a neuron (its own read was under the threshold on that token). Counted on text the run
   trained on. One run.
-- Tests: `tests/test_lateral_matrix.py` (4, toy states). 561 pass.
+- Tests: `tests/test_lateral_matrix.py` (4, toy states). 561 pass at this point.
+- Added at 06:36, the recruited firings (same command, same file; `text_stats` now also returns them). On the
+  tokens where a neuron fires in the final pass but not in the first guess, its own first-pass value was under
+  the threshold by 0.10 / 0.12 at the median and 0.24 / 0.26 at the 90th percentile (query / key; that value's
+  spread over text is 1.0). Those firings are 23% / 22% of all final firings and carry 8% / 8% of the final
+  activation. So the recruited firings are near misses that the context tips over, and they are weak. This is the
+  first evidence that a two-pass neuron still fires on what its own read points at; it does not show that the
+  near misses are the same kind of token as the clear firings. 5 tests in `tests/test_lateral_matrix.py`; 562 pass.

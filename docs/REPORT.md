@@ -1,6 +1,6 @@
 # Report: query and key neurons on one layer of Qwen3-1.7B
 
-Last updated: 2026-12-28 06:32.
+Last updated: 2026-12-28 06:36.
 
 **Change of goal, 17:15.** The aim is now the lowest KL to the base model at the post's 7% cap, not a
 smaller layer. That work is in "Lowering the KL (the current goal)". The size figures below are relative to one layer's query and key matrices: the full
@@ -1007,8 +1007,11 @@ reading of the input fires, and pushed up when one with an opposite reading fire
 adjustment and the similarity of the two readings: -0.64 for queries, -0.62 for keys). About half of all
 adjustments are negative (53% / 51%). On text the second pass recruits far more than it silences: the first
 guess fires 14 neurons per token, the second pass silences 3% of those and adds others, so that 23% / 22%
-of the final firing was not in the first guess. Half of what a neuron receives comes from about 41 of the
-other 255 neurons. An earlier note here said the adjustments were mostly negative; that was true of the 10M
+of the final firing was not in the first guess. Those added firings are near misses made good: the
+neuron's own reading was under its threshold by a tenth of its spread at the median (a quarter at the 90th
+percentile), and together they carry 8% of the final activation. So the second pass mostly settles
+borderline cases using what else fired; a neuron still fires on the tokens its own reading points at.
+Half of what a neuron receives comes from about 41 of the other 255 neurons. An earlier note here said the adjustments were mostly negative; that was true of the 10M
 screen (72% / 59% negative, 14% of the first guess silenced) and is not true of this run.
 
 - **20% better than the previous best on both numbers** (19.7% / 19.8%, both trimmed to the cap), and 38%
