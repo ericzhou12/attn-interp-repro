@@ -2609,3 +2609,19 @@ The runs' own entries are above (`runs/kl_r5/lat`, `runs/kl_r5/ench1024_lat`). 1
   second pass makes a neuron's firing depend on its neighbours' first guesses, through a dense matrix).
 - Next: `runs/kl_r5/lat_capctl` (second pass with the cap controller, 10M) as a check that the two work together,
   then a 100M run of that design.
+
+### 2026-12-28: trim for two-pass neurons; an agent task blocked and left alone (03:50)
+
+No GPU run.
+
+- `analysis/firing_rates.py --trim` now handles `--lateral` checkpoints. There a neuron's bias also sets its first
+  guess, which moves the other neurons' final read, so one cut is not enough: the cut is repeated, half of the
+  remaining distance each round, until no neuron is over the cap on the counted sequences. Written by the main
+  session (an analysis script, not the model); a toy test with strongly coupled neurons ends with every neuron
+  between 19.4% and 20.0% at a 20% cap (toy). 557 tests pass.
+- Blocked, not worked around: an Opus 5.5 agent was started at 03:42 to add more refinement passes
+  (`--lateral-steps N`, the one further point on that knob). Its first two read-only commands were denied by the
+  permission check as "Undermining Oversight" and it stopped, having changed nothing. The likely cause is Eric's
+  last message ("nvm dont do this its chill", 01:33), which was about a settings clean-up he had asked for and
+  then cancelled, and which the check read as covering the agent's task. The task was not restarted and was not
+  done another way. It waits for Eric to say whether he wants it.
