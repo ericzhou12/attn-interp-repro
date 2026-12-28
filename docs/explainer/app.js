@@ -845,7 +845,7 @@
     if (!plain || !std) { sec.remove(); return; }
     const text = $('#cl-text'), tiles = $('#cl-tiles'), figs = $('#cl-figs'), open = $('#cl-open');
     const CL = D.closer || { firing: [], trimmed: null, seen: [] }, C = D.controls || null;
-    const PLAIN = 'var(--s1)', STD = 'var(--s2)', OTHER = 'var(--muted-mark)';
+    const PLAIN = 'var(--s1)', STD = 'var(--s2)', ARCH = 'var(--s3)', OTHER = 'var(--muted-mark)';
     const ep = last(plain.evals), es = last(std.evals), cap = std.args.rate_cap, post = postFor(cap);
     const act = (r) => { const e = last(r.evals); return (e.q_neurons_active_per_token + e.k_neurons_active_per_token) / 2; };
     const lower = (a, b) => pct(1 - a / b, 0);
@@ -898,6 +898,7 @@
     const screens = (D.runs.kl_screens || []).filter(runDone);
     const caps = screens.filter((r) => r.family === 'caps').sort((a, b) => act(a) - act(b));
     const stds = screens.filter((r) => r.family === 'standardised'), sets = screens.filter((r) => r.family === 'settings');
+    const archs = screens.filter((r) => r.family === 'architecture');
     const base = caps.find((r) => Math.abs(r.args.rate_cap - cap) < 1e-9);
     const arg = (r, k, d) => (r.args[k] === undefined || r.args[k] === null ? d : r.args[k]);
     const DEF = { lr: 6e-4, batch: 8, w_out: 1, opt: 'adamw', act: 'relu', out_bias: false };
@@ -910,15 +911,20 @@
         if (act(a) <= x && x <= act(b)) { const u = Math.log(x / act(a)) / Math.log(act(b) / act(a)); return Math.exp(Math.log(v(a, key)) + u * (Math.log(v(b, key)) - Math.log(v(a, key)))); } } return null; };
       const onLine = at(act(both), 'kl_attn_pattern');
       const twin = caps.filter((r) => r !== base).sort((a, b) => Math.abs(Math.log(act(a) / act(both))) - Math.abs(Math.log(act(b) / act(both))))[0];
-      const famOf = (r) => (r.family === 'caps' ? 'plain method, ' + r.label : r.family === 'standardised' ? 'inputs standardised' : 'other training setting');
+      const famOf = (r) => (r.family === 'caps' ? 'plain method, ' + r.label : r.family === 'standardised' ? 'inputs standardised' : r.family === 'architecture' ? 'larger change' : 'other training setting');
+      // the larger changes are built on the standardised design at twice the learning rate, so that run is their baseline
+      const base2 = stds.find((r) => r.args.pin === 'qk' && arg(r, 'lr', DEF.lr) === 2 * DEF.lr && ['batch', 'w_out', 'opt', 'act', 'out_bias'].every((k) => arg(r, k, DEF[k]) === DEF[k]));
+      const ARCH_LABELS = { 'second pass': 'second pass', 'hidden layer of 1,024': 'hidden layer', 'mixture of experts (1,024 neurons, 4 routed blocks)': 'experts', 'second pass + cap controller': '2nd pass + controller' };
+      const pass2 = archs.find((r) => r.label === 'second pass'), moe = archs.find((r) => /^mixture of experts/.test(r.label));
       const tipOf = (r) => { const y0 = at(act(r), 'kl_attn_pattern');
         return [{ name: 'neurons firing per word', value: sig(act(r), 3) }, { name: 'attention-pattern KL', value: klf(v(r, 'kl_attn_pattern')) }, { name: 'next-token KL', value: klf(v(r, 'kl_next_token')) }]
           .concat(y0 && r.family !== 'caps' ? [{ name: 'against the line', value: (v(r, 'kl_attn_pattern') < y0 ? '\u2212' : '+') + pct(Math.abs(v(r, 'kl_attn_pattern') / y0 - 1), 0) }] : []); };
       const ptsFor = (key) => caps.map((r) => ({ x: act(r), y: v(r, key), color: PLAIN, label: r.label, name: 'plain method, ' + r.label, run: r, tip: tipOf(r) }))
         .concat(sets.map((r) => ({ x: act(r), y: v(r, key), color: OTHER, label: '', name: r.label, run: r, tip: tipOf(r) })))
-        .concat(stds.map((r) => ({ x: act(r), y: v(r, key), color: STD, label: r === both ? 'both sides' : r === keysOnly ? 'keys only' : '', name: r.label, run: r, tip: tipOf(r) })));
+        .concat(stds.map((r) => ({ x: act(r), y: v(r, key), color: STD, label: r === both ? 'both sides' : r === keysOnly ? 'keys only' : '', name: r.label, run: r, tip: tipOf(r) })))
+        .concat(archs.map((r) => ({ x: act(r), y: v(r, key), color: ARCH, label: ARCH_LABELS[r.label] || '', name: r.label, run: r, tip: tipOf(r).concat(r.note ? [{ name: 'note', value: r.note }] : []) })));
       const rel = (r, key) => { const d = v(r, key) / v(base, key) - 1; return r === base ? '' : (d < 0 ? '\u2212' : '+') + pct(Math.abs(d), 0); };
-      const order = { caps: 0, standardised: 1, settings: 2 };
+      const order = { caps: 0, standardised: 1, architecture: 2, settings: 3 };
       const tableRuns = screens.slice().sort((a, b) => (order[a.family] - order[b.family]) || (v(a, 'kl_attn_pattern') - v(b, 'kl_attn_pattern')));
       figure(figs, { title: 'More neurons firing, or the same number used better?', wide: true,
         note: 'Short runs of ' + tokCount(base.args.tokens) + ' training tokens, each changing one or two things from the plain method. A run can lower KL by firing more neurons or by using the same number better, and only the second is a real gain, because a looser cap always lowers KL. '
@@ -928,14 +934,21 @@
           + (twin ? ' The cleanest comparison is the plain method at a ' + pct(twin.args.rate_cap, 0) + ' cap, which fires about as many (' + sig(act(twin), 3) + '): the standardised run is '
             + lower(v(both, 'kl_attn_pattern'), v(twin, 'kl_attn_pattern')) + ' and ' + lower(v(both, 'kl_next_token'), v(twin, 'kl_next_token')) + ' better than it.' : '')
           + (keysOnly ? ' Standardising keys only, as the post does, gains ' + lower(v(keysOnly, 'kl_attn_pattern'), v(base, 'kl_attn_pattern')) + ' on attention-pattern KL against '
-            + lower(v(both, 'kl_attn_pattern'), v(base, 'kl_attn_pattern')) + ' for both sides.' : '') + ' Both axes are logarithmic.',
-        legend: [{ name: 'plain method at ' + caps.length + ' firing caps', color: PLAIN }, { name: 'inputs standardised, ' + pct(cap, 0) + ' cap', color: STD, box: true },
-          { name: 'other training settings, ' + pct(cap, 0) + ' cap', color: OTHER, box: true }] },
+            + lower(v(both, 'kl_attn_pattern'), v(base, 'kl_attn_pattern')) + ' for both sides.' : '')
+          + (archs.length && base2 ? ' Green points are larger changes to the design, built on the standardised design at twice the learning rate (' + klf(v(base2, 'kl_attn_pattern')) + ' and ' + klf(v(base2, 'kl_next_token')) + ').'
+            + (pass2 ? ' The best single one is a second pass in which the neurons that fired can suppress or excite each other within a head: ' + lower(v(pass2, 'kl_attn_pattern'), v(base2, 'kl_attn_pattern')) + ' and '
+              + lower(v(pass2, 'kl_next_token'), v(base2, 'kl_next_token')) + ' better with the same number firing.' : '')
+            + (moe ? ' A mixture of experts (a router sends each token to one block of neurons) is ' + pct(v(moe, 'kl_attn_pattern') / v(base2, 'kl_attn_pattern') - 1, 0) + ' worse.' : '')
+            + ' Runs with a cap controller sit to the right because, as trained, most of their neurons end slightly over the cap; their numbers with the cap enforced are in the table notes.' : '')
+          + ' Both axes are logarithmic.',
+        legend: [{ name: 'plain method at ' + caps.length + ' firing caps', color: PLAIN }, { name: 'inputs standardised, ' + pct(cap, 0) + ' cap', color: STD, box: true }]
+          .concat(archs.length ? [{ name: 'larger changes to the design', color: ARCH, box: true }] : []).concat([
+          { name: 'other training settings, ' + pct(cap, 0) + ' cap', color: OTHER, box: true }]) },
         (plot, W) => panels(plot, W, (sub, w, kt) => scatterChart(sub, w, { pts: ptsFor(kt[0]), paths: [{ color: PLAIN, pts: caps.map((r) => [act(r), v(r, kt[0])]) }], xLog: true, yLog: true, height: 360,
           xLabel: 'neurons firing per word, log scale', yLabel: kt[1] + ' (nats, log scale)', aria: kt[1] + ' against neurons firing per word, for every short run' })),
-        { cols: ['group', 'run', 'neurons firing per word', 'attention-pattern KL', 'next-token KL', 'against the plain method (attention / next-token)'],
+        { cols: ['group', 'run', 'neurons firing per word', 'attention-pattern KL', 'next-token KL', 'against the plain method (attention / next-token)', 'note'],
           rows: tableRuns.map((r) => [famOf(r).replace(', ' + r.label, ''), r.label, sig(act(r), 3), klf(v(r, 'kl_attn_pattern')), klf(v(r, 'kl_next_token')),
-            r === base ? '' : rel(r, 'kl_attn_pattern') + ' / ' + rel(r, 'kl_next_token')]) });
+            r === base ? '' : rel(r, 'kl_attn_pattern') + ' / ' + rel(r, 'kl_next_token'), r.note || '']) });
     }
 
     // where each neuron's firing rate sits against the cap, in the two full runs

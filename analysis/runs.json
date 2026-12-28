@@ -391,6 +391,64 @@
       "label": "weights held at their starting size",
       "path": "runs/kl_r2/fixnorm",
       "family": "settings"
+    },
+    {
+      "label": "second pass",
+      "path": "runs/kl_r5/lat",
+      "family": "architecture"
+    },
+    {
+      "label": "second pass + cap controller",
+      "path": "runs/kl_r5/lat_capctl",
+      "family": "architecture",
+      "note": "as trained, most neurons are slightly over the cap; trimmed to it: 0.211 / 0.0074"
+    },
+    {
+      "label": "second pass + hidden layer",
+      "path": "runs/kl_r5/ench1024_lat",
+      "family": "architecture"
+    },
+    {
+      "label": "hidden layer of 1,024",
+      "path": "runs/kl_r4/ench1024",
+      "family": "architecture"
+    },
+    {
+      "label": "hidden layer of 4,096",
+      "path": "runs/kl_r4/ench4096",
+      "family": "architecture"
+    },
+    {
+      "label": "hidden layer + cap controller",
+      "path": "runs/kl_r4/ench1024_capctl",
+      "family": "architecture",
+      "note": "as trained, most neurons are slightly over the cap; trimmed to it: 0.213"
+    },
+    {
+      "label": "cap controller",
+      "path": "runs/kl_r4/capctl",
+      "family": "architecture",
+      "note": "as trained, most neurons are slightly over the cap; trimmed to it: 0.233"
+    },
+    {
+      "label": "512 neurons at half the cap",
+      "path": "runs/kl_r4/wide512",
+      "family": "architecture"
+    },
+    {
+      "label": "mixture of experts (1,024 neurons, 4 routed blocks)",
+      "path": "runs/kl_r4/exp4_n1024",
+      "family": "architecture"
+    },
+    {
+      "label": "more firing for queries, less for keys",
+      "path": "runs/kl_r4/capq8.4_k4.2",
+      "family": "architecture"
+    },
+    {
+      "label": "more firing for keys, less for queries",
+      "path": "runs/kl_r4/capq5.6_k9.8",
+      "family": "architecture"
     }
   ],
   "kl_firing": {
