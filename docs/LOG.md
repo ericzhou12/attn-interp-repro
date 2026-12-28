@@ -2523,3 +2523,46 @@ the original size): **0.3087 / 0.01134**, firing 13.4 / 13.1.
   firing do not help in a 10M run, and restricting which of them may fire together costs more. This matches the
   Switch sparse-autoencoder result (worse than a flat dictionary of the same size). What it cannot rule out: a
   much longer run, where each neuron would see enough tokens. Not pursued.
+
+### 2026-12-28: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/kl_r4/ench1024_capctl --pin qk --lr 1.2e-3 --enc-hidden 1024 --cap-mode control`
+- variant: pinqk_ench1024_capctl (256 neurons/head, full encoder W, hidden encoder layer of 1024); neuron params 379.3% of native Q+K (23866368 stored, 23866368 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.007848, kl_attn_pattern 0.2099, attn_output_nmse 0.1182, q_neurons_active_per_token 18.29, k_neurons_active_per_token 18.34, q_dead_fraction 0, k_dead_fraction 0
+- results: `runs/kl_r4/ench1024_capctl/results.json`
+
+### 2026-12-28: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/kl_r4/ench4096 --pin qk --lr 1.2e-3 --enc-hidden 4096`
+- variant: pinqk_ench4096 (256 neurons/head, full encoder W, hidden encoder layer of 4096); neuron params 879.4% of native Q+K (55329792 stored, 55329792 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.008476, kl_attn_pattern 0.2234, attn_output_nmse 0.126, q_neurons_active_per_token 16.45, k_neurons_active_per_token 15.35, q_dead_fraction 0.0002441, k_dead_fraction 0.02002
+- results: `runs/kl_r4/ench4096/results.json`
+
+### 2026-12-28: reading of the two encoder screens; the trim step now handles a hidden layer (03:20)
+
+The runs' own entries are above (`runs/kl_r4/ench1024_capctl`, `runs/kl_r4/ench4096`). 10M token-steps, seed 0,
+`--pin qk --lr 1.2e-3`, 7% cap.
+
+| Run | As trained | Firing Q / K | Size | Trimmed to the cap: attention-pattern KL (firing) |
+|---|---|---|---|---|
+| baseline | 0.2419 / 0.00876 | 16.8 / 16.4 | 213% | 0.2424 (16.7 / 16.0) |
+| cap controller | 0.2286 / 0.00808 | 18.4 / 18.5 | 213% | 0.2326 (17.6 / 17.4) |
+| hidden layer 1,024 | 0.2255 / 0.00849 | 16.6 / 15.8 | 379% | 0.2257 (16.5 / 15.5) |
+| **hidden layer 1,024 + cap controller** | **0.2099 / 0.00785** | 18.3 / 18.3 | 379% | **0.2128** (17.6 / 17.4) |
+| hidden layer 4,096 | 0.2234 / 0.00848 | 16.5 / 15.4 | 879% | not evaluated |
+
+- **The two gains add up.** With the cap enforced on every neuron, the hidden layer with the controller is at
+  0.2128 against 0.2424: 12% better. Hidden layer alone 7%, controller alone 4%. The controlled runs overshoot the
+  cap as trained (about two thirds of neurons slightly over 7%, largest 9.2%), so only their trimmed numbers count.
+  Next-token KL of the trimmed checkpoints is not measured yet (GPU busy).
+- **A hidden layer four times as wide adds almost nothing**: 0.2234 against 0.2255, with slightly fewer neurons
+  firing (about 2% better at equal firing), 2% of key neurons dead, 2.3 times the size and 30% slower. One step up
+  on that knob is enough; 1,024 stays.
+- commands: `python analysis/firing_rates.py runs/kl_r4/ench1024_capctl runs/kl_r4/ench1024 runs/kl_r4/ench4096 --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seqs 200 --trim ckpt_trimmed.pt --out runs/firing_rates_kl_r4_ench.json`
+  and `python analysis/constant_part.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --runs runs/kl_r4/ench1024_capctl:ckpt_trimmed.pt runs/kl_r4/ench1024:ckpt_trimmed.pt --docs 24 --seqs 8`
+  (both CPU; unseen sequences; the 24 held-out documents).
+- Code: `analysis/firing_rates.py --trim` used to refuse checkpoints with a hidden encoder layer. The bias is
+  added after the whole read, so lowering it works the same way; the refusal is gone and a test covers it
+  (556 tests pass).

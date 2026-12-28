@@ -1,6 +1,6 @@
 # Report: query and key neurons on one layer of Qwen3-1.7B
 
-Last updated: 2026-12-28 02:40.
+Last updated: 2026-12-28 03:20.
 
 **Change of goal, 17:15.** The aim is now the lowest KL to the base model at the post's 7% cap, not a
 smaller layer. That work is in "Lowering the KL (the current goal)". The size figures below are relative to one layer's query and key matrices: the full
@@ -968,7 +968,9 @@ tested without training are marked):
 | More firing for queries, less for keys, same total (`--rate-cap-k`) | 0.264 / 0.0090 | 9% worse |
 | More firing for keys, less for queries, same total | 0.243 / 0.0090 | No change. The even split is at or near the best |
 | Gentle end-to-end fine-tune of the output side (lr 5e-5, 1M tokens, from the 100M run) | next-token KL 0.00682 to 0.00676 | 1% better. With which neurons fire held fixed, there is nothing to gain. Shelved |
-| Second pass in which neurons act on each other (`--lateral`) | queued | Built. 25% more parameters |
+| **Hidden layer + cap controller** | 0.210 / 0.0079 as trained; **0.213 trimmed to the cap, against 0.242** | **12% better with the cap enforced.** The two gains add up. Best 10M design so far |
+| Hidden layer four times as wide (4,096) | 0.223 / 0.0085, 15.9 firing | About 2% better than 1,024 at equal firing, at 2.3 times the size. Not worth it |
+| Second pass in which neurons act on each other (`--lateral`) | running | Built. 25% more parameters |
 Built on 2026-12-27: `finetune_e2e.py`, a fine-tuning stage that trains on the model's final output
 directly (end-to-end, known from sparse-autoencoder work). It targets next-token KL itself and needs the
 whole model in the loop, so it is slow (about 700 tokens per second here, against 16,700 for ordinary
