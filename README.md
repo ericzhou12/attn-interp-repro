@@ -49,7 +49,10 @@ matched run with only the learning rate doubled ends at 0.0066 / 0.191, so nearl
 and controller. That design is 238% of the original query and key size against 213%, its neurons were trimmed to the cap after training
 (`analysis/firing_rates.py --trim`), and each strong attention link rests on more neuron pairs than in the plain runs
 (434 against 240). Both are measured on this repo's held-out text, so neither is a like-for-like comparison with the
-post's rows. See "Lowering the KL" in `docs/REPORT.md`. The plain 7% rows are 42% and 27% above the post's row, and the
+post's rows. Training the same design on 32M cached tokens in place of 16M did not help (0.0053 / 0.157, and no change on a
+larger sample of fresh text), so the repetition is not what limits it. That larger sample also shows that the 24 held-out
+documents are harder than typical text: on 192 sequences it never read, the last row scores 0.0047 / 0.154. The order of
+the rows is the same on both. See "Lowering the KL" in `docs/REPORT.md`. The plain 7% rows are 42% and 27% above the post's row, and the
 5% row is 42% and 25% above its row. So the level does not reproduce, but the step from one row to the other does:
 tightening the cap from 7% to 5% raises next-token KL by 19% in both, and attention-pattern KL by 17% here against 18.5%
 in the post. The two seeds agree to within 1%, so the gap is not run-to-run noise. The two seeds share more neurons before training than after
@@ -77,7 +80,7 @@ Checked on the real Qwen3-1.7B weights (Apple MPS, float32), all logged in `docs
   worse than the full design. The same reader with the projection trained does not train properly
   (0.492 / 0.0187, with dead key neurons). See `docs/REPORT.md`, "Cutting the cost".
 
-Checked only on tiny randomly initialised Qwen3 and Qwen3.5 models (572 tests, `bash scripts/check.sh`;
+Checked only on tiny randomly initialised Qwen3 and Qwen3.5 models (579 tests, `bash scripts/check.sh`;
 toy, they say nothing about real models):
 
 - The hand-written attention forward pass matches the library's output.
@@ -222,7 +225,9 @@ data, including how a pair's credit is defined.
 checkpoint and are dropped automatically when the page is rebuilt from another.
 
 Other analysis scripts: `analysis/controls.py` (what cruder changes to the layer cost, for scale),
-`analysis/seen_vs_unseen.py` (does a run score better on text it was trained on),
+`analysis/seen_vs_unseen.py` (does a run score better on text it was trained on; `--row-range`, `--chunks` and
+`--fresh` pick which text), `analysis/doc_chunks.py` (marks which part of its document each cached sequence is, and
+saves fresh sequences from just after the cache as a larger test set),
 `analysis/compress_posthoc.py` (how much of a finished layer can be cut with no retraining),
 `analysis/stability_origin.py` (were two seeds' matching neurons already paired before training),
 `analysis/trainlog.py` (reads the training-loss lines back out of a run's log),

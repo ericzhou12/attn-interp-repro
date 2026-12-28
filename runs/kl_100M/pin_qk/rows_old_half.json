@@ -1,0 +1,57 @@
+{
+  "run": "runs/kl_100M/pin_qk",
+  "ckpt": "ckpt_trimmed.pt",
+  "sequences_per_group": 24,
+  "unseen": {
+    "kl_attn_pattern": 0.19585220515727997,
+    "kl_next_token": 0.006830321159213781,
+    "attn_output_nmse": 0.10701881969968478
+  },
+  "groups": [
+    {
+      "kl_attn_pattern": 0.1793883057932059,
+      "kl_next_token": 0.005016233888454735,
+      "attn_output_nmse": 0.09771149729688962
+    },
+    {
+      "kl_attn_pattern": 0.1818000686665376,
+      "kl_next_token": 0.005121333330559234,
+      "attn_output_nmse": 0.09805583581328392
+    },
+    {
+      "kl_attn_pattern": 0.18646454935272536,
+      "kl_next_token": 0.005850143381394446,
+      "attn_output_nmse": 0.10150235518813133
+    },
+    {
+      "kl_attn_pattern": 0.18539872268835703,
+      "kl_next_token": 0.005569504573941231,
+      "attn_output_nmse": 0.10073734261095524
+    },
+    {
+      "kl_attn_pattern": 0.18688123673200607,
+      "kl_next_token": 0.005359585047699511,
+      "attn_output_nmse": 0.10010403332610925
+    },
+    {
+      "kl_attn_pattern": 0.18656538799405098,
+      "kl_next_token": 0.00566425861325115,
+      "attn_output_nmse": 0.09920385045309861
+    },
+    {
+      "kl_attn_pattern": 0.1802272709707419,
+      "kl_next_token": 0.004811000389357408,
+      "attn_output_nmse": 0.09702714594701926
+    },
+    {
+      "kl_attn_pattern": 0.18101824944218,
+      "kl_next_token": 0.005645490096261104,
+      "attn_output_nmse": 0.09819620164732139
+    }
+  ],
+  "cache": "Qwen3-1.7B_L12_32M",
+  "row_range": [
+    0,
+    15625
+  ]
+}

@@ -1,6 +1,6 @@
 # Report: query and key neurons on one layer of Qwen3-1.7B
 
-Last updated: 2026-12-28 08:13.
+Last updated: 2026-12-28 13:06.
 
 **Change of goal, 17:15.** The aim is now the lowest KL to the base model at the post's 7% cap, not a
 smaller layer. That work is in "Lowering the KL (the current goal)". The size figures below are relative to one layer's query and key matrices: the full
@@ -19,8 +19,17 @@ Every number below is from the real Qwen3-1.7B weights unless it is marked toy.
   neuron at the cap, and the learning rate is doubled. A matched run with only the learning rate doubled
   gives 0.191 / 0.0066, so the learning rate is worth 2.5% / 3.1% and the second pass with the controller
   17.6% / 17.3% on top of it (about 15% at equal firing). The cost: the layer is 238% of the original query
-  and key size (213% before), each strong attention link is spread over more neuron pairs (434 against
-  354), and it fits the training text more closely than held-out text. See "Lowering the KL", part 7.
+  and key size (213% before), and each strong attention link is spread over more neuron pairs (434 against
+  354). See "Lowering the KL", part 7.
+- **Re-reading the training text is not what limits these runs, and the 24 held-out documents are a hard
+  sample.** The best design trained again on a cache twice the size, so that each token is read 3.1 times in
+  place of 6.25, is 0.6% better on attention-pattern KL and no better on next-token KL, measured on 192
+  sequences that neither run has read. The larger cache also gave the first large sample of unseen text: on it
+  the best run scores 0.154 / 0.0047, against 0.157 / 0.0055 on the 24 held-out documents that every row in
+  this report is quoted on. The order of the designs is the same on both (best against plain: -38% / -43% on
+  the larger sample, -38% / -38% on the held-out documents). A run does score a little better on text it has
+  re-read, 2.8% / 8.6% for the best run, and that does not carry over to new text. See part 8. A run of the
+  best design at twice the length (200M token-steps) is in progress.
 - **The previous best, 0.196 / 0.0068,** changes one thing from the plain reproduction: each neuron's
   input is standardised before its threshold, which the post does for key neurons and this run does for
   query neurons as well. Neither is a reproduction of the post's row.
@@ -119,12 +128,14 @@ Every number below is from the real Qwen3-1.7B weights unless it is marked toy.
 | Lowest KL at the 7% cap: 15 screens of training settings and options (10M each) | **Done.** Standardising each neuron's input on both sides is 30% / 32% better (0.267 / 0.0096 against 0.379 / 0.0141). Half of that is firing more neurons under the same cap |
 | Why unstandardised neurons stay under the cap | **Done.** The cap acts on a per-batch rate that moves by 1 point between batches; neurons settle 2 to 3 standard deviations under it |
 | Standardised design at 100M token-steps | **Done: 0.196 / 0.0068**, 23% better than the baseline on both numbers and at the post's attention-pattern KL (0.200 / 0.0062). Unchanged when every neuron is trimmed to the cap (0.196 / 0.0068) |
-| Does the standardised design memorise the cached text | **Done.** A little more than the baseline: 4.8% / 17% better on training text than on held-out text, against 2.8% / 10% |
+| Does the standardised design memorise the cached text | **Done, and re-measured on 2026-12-28 against text of the same kind it never read:** 2.5% / 7.7% better on text it trained on, against 1.7% / 4.3% for the baseline. The earlier figures (4.8% / 17% against 2.8% / 10%) compared with the held-out documents, which are harder text |
 | Seven screens on top of the standardised design (10M each) | **Done.** Twice the learning rate is 9.5% / 8.6% better at equal firing (0.242 / 0.0088), and batch 2 with it 12% / 12% (0.237 / 0.0085). Half the rate is 15% worse. Muon +3%, output weight and the constant vector no help |
 | Larger changes (wider layer, end-to-end fine-tune, hidden-layer encoder, router over neuron blocks, cap controller, second pass) | **Screens done** (10M each). A second pass among the neurons is the best single change (8% / 9%); with the cap controller 13% / 16%. A hidden layer helps less for more size; a wider layer, a router over blocks and an end-to-end fine-tune do not help. Table in "Lowering the KL", part 6 |
 | Second pass + cap controller at 100M token-steps | **Done: 0.157 / 0.0055 with the cap enforced** (0.155 / 0.0054 as trained), 20% better than the standardised design and 38% better than the plain one. Every head improves 18% to 25%. Costs: 238% size, 434 pairs per strong link against 354, a larger gap between training and held-out text |
 | Matched control for that run (standardised design at the same learning rate, 100M) | **Done: 0.191 / 0.0066.** The learning rate alone is worth 2.5% / 3.1% at this length (9.5% at 10M); the second pass with the controller is 17.6% / 17.3% better than the control |
-| Larger cache (32M tokens in place of 16M), then the best design on it | Cache being extended since 07:54, about 100 minutes; the run after it takes 2 hours |
+| Larger cache (32M tokens in place of 16M), then the best design on it | **Done: no gain.** 0.157 / 0.0053 on the held-out documents (0.157 / 0.0055 on the 16M cache); on 192 fresh sequences -0.6% on attention-pattern KL and no change on next-token KL. Repetition is not the limit at 100M |
+| What the gap between held-out and training text is made of | **Done.** Mostly the 24 held-out documents being a hard sample (2% / 15% to 18% above four samples of 192 unseen sequences), and for the rest memory of re-read text (2.8% / 8.6% for the best run). Design gains are unchanged on the larger sample |
+| The best design at 200M token-steps (32M cache) | Running since 13:07, about four hours. Expected beforehand: 4% to 8% better than the 100M run |
 | A per-head sharpness correction | **Done, no gain.** The best scale is exactly 1.0 for every head |
 | End-to-end fine-tuning stage (`finetune_e2e.py`) | **Done, no gain.** A gentle fine-tune of the output side moved next-token KL by 1%; a faster one made both numbers worse. Shelved |
 | Which heads the standardised run improves | **Done.** All 16, by 20% to 29% |
@@ -240,10 +251,22 @@ Seen text is about 0.007 (3%) better on attention-pattern KL. The gap to the pos
 memorisation is a small part at most. This cannot show whether 100M distinct tokens would train
 better than 16M repeated ones, only that the neurons did not memorise.
 
+Measured properly on 2026-12-28, once a cache twice the size gave text of the training kind that this run
+never read ("Lowering the KL", part 8): the run scores 1.7% / 4.3% lower on text it trained on than on such
+text, and for the best design halving the repetition changed nothing on next-token KL. So re-reading did not
+hurt to speak of. That is for a design trained on 32M tokens in place of 16M; a run that never repeats text
+has still not been done.
+
 The same table shows how much the choice of 24 documents moves each number: about 3% either way for
 attention-pattern KL, about 13% either way for next-token KL. The post's evaluation text is not
 ours, so some of the next-token gap could be the sample. The attention-pattern gap is far outside
 that spread.
+
+That turned out to matter (part 8). On 192 sequences this run never read, it scores 0.250 / 0.0082, against
+0.253 / 0.0088 on the 24 held-out documents. Against the post's row that is 25% and 32% worse in place of 27%
+and 42%. So about ten points of the next-token gap may be our sample of 24 documents, and almost none of the
+attention-pattern gap. The post's own evaluation text is unknown, so this is a bound on one cause, not a
+like-for-like figure.
 
 **Not checked yet, in my order of suspicion:**
 
@@ -912,6 +935,10 @@ Seed 0 throughout, one seed each; two seeds of the baseline differ by about 1%.
   to 31% on training text, and 23% / 22% on held-out text. So some of what is left of the gap to the
   post, mostly in next-token KL, may come from re-reading the same 16M tokens 6.25 times. That is a
   guess until a run on more text tests it.
+  **Tested on 2026-12-28 (part 8): the guess was wrong.** Most of that difference is the held-out documents
+  being harder text, not memory. Against text of the same kind that it never read, this run is 2.5% / 7.7%
+  lower on its training text (the baseline: 1.7% / 4.3%), and for the best design halving the repetition
+  did not improve next-token KL on new text.
 
 **4. A second lead: the neurons have no way to produce a constant** (`analysis/constant_part.py`).
 
@@ -962,7 +989,7 @@ fine-tune on next-token KL; a hidden layer in the neurons' encoder; a router tha
 one block of neurons (a mixture of experts); a controller that holds each neuron exactly at the cap. All
 five exist in the sparse-autoencoder literature in some form; none has been tried on these neurons. Kept
 for idle GPU time: a 100M run of the post's keys-only version as a matched control, and a run on a cache
-twice the size to test the repeated-text guess.
+twice the size to test the repeated-text guess (done on 2026-12-28, part 8).
 
 Results so far (10M token-steps each, against 0.242 / 0.0088 with 16.6 neurons firing per token; ideas
 tested without training are marked):
@@ -1077,16 +1104,85 @@ reading, without help. Measured against the neuron's own reading, the 10M and 10
   what the neurons fire on (`analysis/explorer_stats.py`: the most common token is 7.5% of a typical
   neuron's strongest firings, against 7.0% for both earlier runs; seven cards read from each) shows no
   difference in kind, which is weak evidence. Whether they still mean one thing each is open.
-- **It fits the training text more.** On training text its next-token KL is 22% lower than on held-out
-  text (attention-pattern KL 4.7% lower). The previous best had 17% and 4.8%, the control the same 17% and
-  4.8%, the plain run 10% and 2.8%. So the larger gap comes with the second pass and controller, not with the
-  learning rate. All runs re-read the same 16M tokens 6.25 times; a cache twice the size is the direct test
-  and is being built (started 2026-12-28 07:54).
+- **It does not fit the training text more than the control does** (corrected on 2026-12-28, part 8). On
+  training text its next-token KL is 22% lower than on the held-out documents (attention-pattern KL 4.7%
+  lower); the previous best and the control had 17% and 4.8%, the plain run 10% and 2.8%. I first read that as
+  the second pass and controller memorising more. Measured against text of the same kind that the run never
+  read, the best run is 2.8% / 8.6% lower on its training text and the control 2.7% / 6.9%, which is the same
+  within the error of about 1 point. The rest of the 22% is the held-out documents being harder text.
 - **What this cannot show.** The second pass and the controller apart at this length: the control
   separates only the learning rate. At 10M the second pass alone gave 8% / 9%, the controller alone 4% once
   trimmed, and both 13% / 16% (part 6). One seed for every row. And "below the
   post's row" is not a like-for-like claim: the post's numbers are from its own held-out text and a
   smaller, single-pass design.
+
+**8. More text, and what the 24 held-out documents are worth** (`runs/kl_100M/lat_capctl_32M`: the best design
+again, 100M token-steps, seed 0, 7% cap, trained on a cache of 32M tokens in place of 16M, so each token is read
+3.1 times in place of 6.25; 2026-12-28 09:15 to 11:06, no early stop).
+
+| The best design, trimmed to the cap | 24 held-out documents | 192 fresh sequences that neither run read |
+|---|---|---|
+| trained on the 16M-token cache | 0.1573 / 0.00548 | 0.1541 / 0.00478 |
+| trained on the 32M-token cache | 0.1565 / 0.00532 | 0.1533 / 0.00478 |
+| change | -0.5% / -2.8% | -0.56% / +0.1% (standard errors 0.03 / 0.45 points) |
+
+- **Repetition was not the limit.** Written down before the run: if re-reading costs held-out KL, the held-out
+  numbers should fall and the gap to training text should shrink. Held-out KL hardly moved, and on eight times
+  more unseen text the next-token gain is zero. The 0.6% on attention-pattern KL is consistent across all
+  eight groups of text, but it is also the size of the difference between the two runs at their first eval
+  (0.7%), before either had repeated anything, so it may be the order of the data and not its amount.
+- **A large sample of unseen text for the first time.** The second half of the 32M cache is text cut exactly
+  like training text that the four earlier full runs never read. Until now the only unseen text was the 24
+  held-out documents. Each run on three kinds of text (`analysis/seen_vs_unseen.py --row-range`; 192
+  sequences per column except the first, the same rows for every run):
+
+  | Run (100M token-steps, 16M cache) | 24 held-out documents | Never read | Trained on | Lower on trained-on text, text difference taken out |
+  |---|---|---|---|---|
+  | plain reproduction | 0.2531 / 0.00879 | 0.2504 / 0.00817 | 0.2416 / 0.00760 | 1.7% / 4.3% |
+  | standardised | 0.1959 / 0.00683 | 0.1918 / 0.00600 | 0.1835 / 0.00538 | 2.5% / 7.7% |
+  | matched control (learning rate doubled) | 0.1909 / 0.00662 | 0.1869 / 0.00580 | 0.1785 / 0.00525 | 2.7% / 6.9% |
+  | second pass + controller | 0.1573 / 0.00548 | 0.1542 / 0.00464 | 0.1471 / 0.00412 | 2.8% / 8.6% |
+
+  The last column divides out the difference between the two samples of text, using the 32M-cache run, which
+  read both halves equally often. Its standard errors are 0.1 to 0.4 points on attention-pattern KL and about
+  1 point on next-token KL.
+- **Memory of re-read text is real, small, and does not carry over.** The standardised designs remember one
+  and a half to two times as much as the plain one. It scales with the number of readings: the 32M-cache run,
+  which read each token half as often, is 1.3% / 4.4% lower on text it read, about half of 2.8% / 8.6%. And it
+  is worth nothing on new text, as the first table shows.
+- **The design gains hold on eight times more unseen text**, compared group by group on the same rows
+  (standard errors under 1 point): standardised against plain -23.4% / -26.6% (on the held-out documents
+  -22.6% / -22.3%); the learning rate alone -2.5% / -3.3% (-2.5% / -3.1%); second pass with controller
+  against the control -17.5% / -20.1% (-17.6% / -17.3%); best against plain -38.4% / -43.3% (-37.9% /
+  -37.7%). The attention-pattern gains agree to within a point. The next-token gains of the two design
+  changes are 3 to 4 points larger on the larger sample.
+- **The 24 held-out documents are a hard sample for next-token KL.** Four samples of 192 unseen sequences
+  put the best run at 0.152 to 0.154 and 0.0045 to 0.0048; the held-out documents give 0.157 / 0.0055, which
+  is 2% and 15% to 18% higher. Every run shows it (plain 1% / 8%, standardised and control 2% / 14%). Two
+  explanations were checked and ruled out. It is not that held-out documents are all openings of documents
+  while training sequences are every 1,024-token chunk (`analysis/doc_chunks.py` marks which is which; 53.5%
+  of training sequences are openings): on never-read text the best run scores 0.1532 / 0.00471 on openings and
+  0.1521 / 0.00449 on later chunks. And it is not a few bad documents: scored one at a time, the median
+  held-out document is at 0.0054 and the three highest at 0.0081 to 0.0083. A group of 24 documents moves
+  next-token KL by 6% to 7% either way, so a set this far out (2 to 2.8 of those) turns up a few times in a
+  hundred by chance. Whether it is chance or something about the first documents of the dataset's stream, I
+  cannot tell.
+- **What this changes in how to read this report.** Every row is quoted on the same 24 documents, so
+  comparisons between rows stand, and they were re-checked above. As absolute numbers, the next-token KLs
+  here are about 15% higher than on typical text for the improved designs (8% for the plain run), and the
+  attention-pattern KLs about 2% higher. From now on a full run is also read on the 192 fresh sequences
+  (`analysis/seen_vs_unseen.py RUN --cache DIR --fresh`), which no run on either cache has read.
+- **A third correction, mine.** In parts 3 and 7 I read the difference between held-out and training text as
+  the run fitting its training text, and wrote that the second pass and controller fit it more. That
+  difference mixed the hard held-out sample (13 to 15 points for the best run) with memory (the rest). Both
+  passages are corrected in place.
+- **What this cannot show.** Whether text that is never repeated, or far more than 32M tokens, trains
+  better: both caches repeat. One seed per run. The fresh sequences follow the cache in the same stream, so
+  they are the same kind of web text, not a different distribution.
+- **Next** (started 2026-12-28 13:07): the same design for 200M token-steps on the 32M cache. With repetition
+  ruled out, training length is the cheapest unknown left among the options that exist. From 10M to 100M this
+  design gained 8.4% / 8.6% per doubling; I expect 4% to 8% from this one, and under 3% would say more steps
+  are not a lever for this design at this size.
 
 Built on 2026-12-27: `finetune_e2e.py`, a fine-tuning stage that trains on the model's final output
 directly (end-to-end, known from sparse-autoencoder work). It targets next-token KL itself and needs the
@@ -1097,7 +1193,9 @@ numbers exactly; the two real runs are in the table in part 6 (no gain).
 ## How this differs from the post
 
 - **Repeated data.** Layer inputs for 16M tokens are saved once and reused, so a 100M-token-step run
-  makes 6.25 passes over the same 16M tokens. Evaluation is always on documents never trained on.
+  makes 6.25 passes over the same 16M tokens. Evaluation is always on documents never trained on. Measured
+  on 2026-12-28 with a cache twice the size: halving the repetition changes next-token KL on new text by
+  nothing and attention-pattern KL by 0.6% ("Lowering the KL", part 8).
 - **Optimizer.** AdamW here for everything. The post uses NorMuonH per head for the weight matrices
   (orthogonalised updates, each head's matrix held at its starting norm) and AdamW for biases and gains.
   A plain per-head Muon was screened and was worse than AdamW.

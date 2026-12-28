@@ -2920,3 +2920,150 @@ seed 0, 7% cap, 100M token-steps; the best run, every neuron trimmed to the cap)
 - Written down beforehand: if repeated text is costing held-out KL, the held-out numbers should fall and the gap
   to training text should shrink (it is 4.7% / 22% now). If held-out KL does not move while the gap shrinks, the
   16M cache was not the limit at this length.
+
+### 2026-12-28: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --out runs/kl_100M/lat_capctl_32M --cache ~/.cache/qkn/Qwen3-1.7B_L12_32M --seed 0 --lr 1.2e-3 --pin qk --lateral --cap-mode control`
+- variant: pinqk_capctl_lat (256 neurons/head, full encoder W, two passes with lateral weights S); neuron params 237.6% of native Q+K (14951424 stored, 14951424 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 100.00M training tokens (3.12 epochs over 32.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12_32M`), 24576 held-out tokens
+- numbers: kl_next_token 0.005244, kl_attn_pattern 0.1541, attn_output_nmse 0.08292, q_neurons_active_per_token 18.17, k_neurons_active_per_token 18.11, q_dead_fraction 0, k_dead_fraction 0
+- results: `runs/kl_100M/lat_capctl_32M/results.json`
+
+### 2026-12-28: the best design on the 32M-token cache, and what the gap to training text is made of (12:51)
+
+The run's own entry is above (`runs/kl_100M/lat_capctl_32M`, 09:15 to 11:06, ran to the end, no early stop).
+Qwen/Qwen3-1.7B layer 12, seed 0, 7% cap, 100M token-steps; each of the 32.0M cached tokens is read 3.1 times,
+against 6.25 times for `runs/kl_100M/lat_capctl` on the 16M-token cache. Same design and settings otherwise.
+
+| Run (100M token-steps) | Attention-pattern KL | Next-token KL | Firing Q / K per token |
+|---|---|---|---|
+| 16M cache, as trained | 0.1547 | 0.00539 | 18.2 / 18.1 |
+| 32M cache, as trained | 0.1541 | 0.00524 | 18.2 / 18.1 |
+| 16M cache, trimmed to the cap | 0.1573 | 0.00548 | 17.5 / 17.5 |
+| **32M cache, trimmed to the cap** | **0.1565** | **0.00532** | 17.7 / 17.5 |
+
+- commands: `python analysis/firing_rates.py runs/kl_100M/lat_capctl_32M --cache ~/.cache/qkn/Qwen3-1.7B_L12_32M --seqs 200 --trim ckpt_trimmed.pt --out runs/firing_rates_kl_100M_lat_capctl_32M.json`
+  (CPU), `python analysis/seen_vs_unseen.py runs/kl_100M/lat_capctl_32M --cache ~/.cache/qkn/Qwen3-1.7B_L12_32M --ckpt ckpt_trimmed.pt --groups 4 --out runs/kl_100M/lat_capctl_32M/trimmed_eval.json`
+  (GPU). 24 held-out documents, the same ones as for every other run.
+- The cap: as trained the median rate is 7.01% / 6.93%, 51% / 43% of neurons are over 7%, the largest 9.2% / 8.9%.
+  Trimming lowered 2,072 query and 871 key biases; on 200 other sequences the trimmed layer fires 17.7 / 17.5 per
+  token (17.9 allowed), largest rate 8.4% / 7.9%. Only the trimmed row counts.
+- Against the 16M-cache run, trimmed: **-0.5% / -2.8%** on the held-out documents (as trained -0.4% / -2.7%). The
+  two runs are within 1% of each other on attention-pattern KL at every one of the ten evals. Next-token KL moves
+  more from eval to eval (between -5.9% and +1.8%). At the first eval, 10M token-steps, neither cache has repeated
+  yet and the runs already differ by -0.7% / -1.2%: that is what a different order of sequences and different
+  starting thresholds do on their own. So the attention-pattern change is inside that, and the next-token change
+  about twice it. One seed each.
+- Against what was written down beforehand ("if held-out KL does not move while the gap shrinks, the 16M cache
+  was not the limit at this length"): held-out KL hardly moved; the gap between held-out and training text went
+  from 4.7% / 22% to 4.1% / 19%. **So re-reading 16M tokens 6.25 times was not what limited the 100M runs.** The
+  repeated-text guess in the report is answered: at most 3% on next-token KL, nothing measurable on
+  attention-pattern KL.
+
+A second measurement, which the larger cache makes possible for the first time. Rows 15,625 to 31,249 of the 32M
+cache are text cut exactly like training text that the four runs trained on the 16M cache never read. Until now
+the only text those runs had not read was the 24 held-out documents.
+
+- New option `analysis/seen_vs_unseen.py --row-range FIRST END` (groups only from those cache rows; 7 toy tests in
+  `tests/test_seen_vs_unseen.py` cover it and the options below). Commands, GPU, each on 8 groups of 24 sequences
+  (192 per half, the same rows for every run), for RUN in `runs/Qwen3-1.7B_L12_cap0.07_seed0` (`ckpt_last.pt`) and
+  `runs/kl_100M/pin_qk`, `runs/kl_100M/pin_qk_lr1.2e-3`, `runs/kl_100M/lat_capctl`, `runs/kl_100M/lat_capctl_32M`
+  (`ckpt_trimmed.pt`):
+  `python analysis/seen_vs_unseen.py RUN --cache ~/.cache/qkn/Qwen3-1.7B_L12_32M --ckpt CKPT --groups 8 --row-range 15625 31250 --out RUN/rows_new_half.json`
+  and the same with `--row-range 0 15625 --out RUN/rows_old_half.json`.
+
+| Run (100M token-steps, 16M cache) | 24 held-out documents | 192 sequences never read | 192 sequences trained on | Lower on trained-on text, with the text difference taken out |
+|---|---|---|---|---|
+| plain reproduction | 0.2531 / 0.00879 | 0.2504 / 0.00817 | 0.2416 / 0.00760 | 1.7% / 4.3% |
+| standardised (trimmed) | 0.1959 / 0.00683 | 0.1918 / 0.00600 | 0.1835 / 0.00538 | 2.5% / 7.7% |
+| matched control, lr 1.2e-3 (trimmed) | 0.1909 / 0.00662 | 0.1869 / 0.00580 | 0.1785 / 0.00525 | 2.7% / 6.9% |
+| second pass + controller (trimmed) | 0.1573 / 0.00548 | 0.1542 / 0.00464 | 0.1471 / 0.00412 | 2.8% / 8.6% |
+| the same design on the 32M cache (read both halves 3.1 times) | 0.1565 / 0.00532 | 0.1513 / 0.00443 | 0.1485 / 0.00431 | reference |
+
+- How the last column is made. The two halves are different text, so "never read" against "trained on" mixes the
+  text with the memory of it. The 32M-cache run read both halves equally often, so its ratio between the halves
+  (1.9% / 2.9% higher on the second half) is the text alone. Each run's KL is divided by that run's KL on the same
+  group of rows, and the two halves are then compared. Standard errors over the 8 groups: 0.1 to 0.4 points on
+  attention-pattern KL, about 1 point on next-token KL. For the three earlier designs the reference is a
+  different design, so their numbers are a little less exact than the last one.
+- **Memory of the training text is real and small.** The best run scores 2.8% / 8.6% lower on text it read 6.25
+  times than on text of the same kind it never read. The plain run: 1.7% / 4.3%. The standardised designs
+  memorise one and a half to two times as much as the plain one; the second pass with the controller adds nothing clear on top
+  of the control (2.8% against 2.7%, and 8.6% against 6.9% with a standard error of about 1 point each).
+- **The design gains hold on eight times more unseen text**, compared group by group on the same rows
+  (standard errors 0.04 to 0.7 points): standardised against plain -23.4% / -26.6% (held-out documents: -22.6% /
+  -22.3%); learning rate alone -2.5% / -3.3% (-2.5% / -3.1%); second pass with controller against the control
+  -17.5% / -20.1% (-17.6% / -17.3%); best against plain -38.4% / -43.3% (-37.9% / -37.7%). The attention-pattern
+  gains are the same to within a point. The next-token gains of the two design changes are 4 and 3 points larger
+  on the fresh text (6 for the two together); the learning rate's is unchanged.
+- **The 24 held-out documents are a hard sample for next-token KL.** Every run scores worse on them than on the
+  192 never-read sequences: by 1% to 2% on attention-pattern KL and by 7.6% (plain), 14% (standardised, control)
+  and 18% (best) on next-token KL.
+
+Added at 13:03, three follow-ups on the same question.
+
+- Is it because the held-out documents are all document openings? No. Each held-out document is the first 1,024
+  tokens of a document; training sequences are every 1,024-token chunk, and 53.5% of them open a document
+  (new script `analysis/doc_chunks.py --cache ~/.cache/qkn/Qwen3-1.7B_L12_32M`: streams the dataset again, CPU,
+  matches all 31,250 cached sequences token for token and saves each one's chunk number; 16,723 documents). The
+  best run on never-read rows of each kind (`analysis/seen_vs_unseen.py runs/kl_100M/lat_capctl --cache
+  ~/.cache/qkn/Qwen3-1.7B_L12_32M --ckpt ckpt_trimmed.pt --groups 8 --row-range 15625 31250 --chunks first`, and
+  `--chunks later`; GPU, 192 sequences each): openings 0.1532 / 0.00471, later chunks 0.1521 / 0.00449. Openings
+  are 0.7% / 4.9% harder, inside the noise for next-token KL (standard errors 2% to 3%), and far short of the
+  held-out documents' 0.00548, which is above all eight groups of openings (largest 0.00528).
+- The cleanest reading of the larger cache: both checkpoints on text neither has read. `analysis/doc_chunks.py
+  --cache ~/.cache/qkn/Qwen3-1.7B_L12_32M --fresh 1000` saves the 1,000 sequences that follow the cache in the
+  stream (token ids only, from the first new document on; 533 open a document; none shares its first 64 tokens
+  with a cached or held-out sequence). `analysis/seen_vs_unseen.py RUN --cache ~/.cache/qkn/Qwen3-1.7B_L12_32M
+  --ckpt ckpt_trimmed.pt --groups 8 --fresh --out RUN/rows_fresh.json` for both runs (GPU, 192 sequences, same
+  rows): 16M-cache run 0.1541 / 0.00478, 32M-cache run 0.1533 / 0.00478. Group by group the 32M-cache run is
+  **-0.56% (standard error 0.03) on attention-pattern KL and +0.1% (0.45) on next-token KL.** So the -2.8% on the
+  held-out documents was those 24 documents; on eight times more text there is no next-token gain at all, and
+  the attention-pattern gain is the size of what order and calibration did at 10M.
+- Memory scales with the number of readings and does not carry over. The 32M-cache run against the 16M-cache run
+  on rows only the former read: -1.9% / -4.4%; on rows neither read: -0.6% / +0.1%. So the 32M-cache run scores
+  1.3% / 4.4% lower on text it read 3.1 times, about half of the 2.8% / 8.6% for 6.25 readings.
+- Where this leaves the numbers. Four samples of 192 unseen sequences put the best run (16M cache, trimmed) at
+  0.152 to 0.154 on attention-pattern KL and 0.0045 to 0.0048 on next-token KL; the 24 held-out documents give
+  0.1573 / 0.00548, which is 2% and 15% to 18% higher (2 to 2.8 group standard deviations on next-token KL). The
+  held-out documents stay the headline, because every run and the post's rows are quoted on them, but they
+  overstate next-token KL on typical text, and one group of 24 moves next-token KL by about 7% either way.
+- **A third correction, mine.** I had read the gap between held-out and training text as the run fitting its
+  training text ("it fits the training text more", 22% on next-token KL; "the larger gap comes with the second
+  pass and controller"). That gap mixed two things: the held-out documents being a hard sample (13 to 15 points for
+  the best run, of a gap that is 22 to 25 depending on the training sample) and memory of text read 6.25 times (the rest). Memory is somewhat larger for the
+  standardised designs than for the plain one, and not clearly larger with the second pass than without it.
+- What these cannot show: whether far more text than 32M tokens, or text never repeated at all, trains better;
+  both caches still repeat. One seed per run. The fresh sequences come right after the cache in the same
+  stream, so they are the same kind of web text, not a different distribution.
+- Added at 13:07, each held-out document on its own (`analysis/seen_vs_unseen.py RUN --cache
+  ~/.cache/qkn/Qwen3-1.7B_L12_32M --ckpt CKPT --groups 1 --fresh --each-heldout --out RUN/heldout_each.json` for the
+  best run's trimmed checkpoint and the plain run; GPU). It is not a few bad documents. Best run, next-token KL
+  per document: lowest 0.0024, median 0.0054, three highest 0.0081 to 0.0083, standard deviation 0.0015, so the
+  mean of 24 documents has a standard error of 5.8% (attention-pattern KL: 1.4%). Plain run: lowest 0.0045,
+  median 0.0087, highest 0.0155, standard error 5.6%. So the held-out set sits 2.5 to 3 standard errors above
+  the larger samples, which chance does a few times in a hundred; whether it is chance or something about the
+  first documents of the stream, I cannot tell. Document by document the best run's next-token KL is 0.52 to
+  1.08 times the plain run's (median 0.60): better on 23 of 24, slightly worse on one.
+
+### 2026-12-28: next GPU run, the best design at twice the length (12:52, written before it starts)
+
+- Why this and not an architecture change: the question to Eric about more refinement passes is still open, and a
+  permission check stopped the agent for it, so nothing new is being built. Among the options that exist, training
+  length is the cheapest unknown: the larger cache has just shown that repetition is not the limit, and the 100M
+  runs were still falling at their last eval (0.1560 to 0.1541 over the last 10M token-steps).
+- Queued behind the last evaluations of the entry above:
+  `bash scripts/train_guarded.sh runs/kl_200M/lat_capctl_32M --cache ~/.cache/qkn/Qwen3-1.7B_L12_32M --seed 0 --lr 1.2e-3 --pin qk --lateral --cap-mode control --tokens 200e6`.
+  Qwen/Qwen3-1.7B layer 12, seed 0, 7% cap, the best design unchanged, 200M token-steps (24,414 steps), about four
+  hours. Each of the 32.0M cached tokens is read 6.25 times, the amount of repetition measured above as costing at
+  most 3%.
+- The matched comparison is `runs/kl_100M/lat_capctl_32M` (same cache, same everything, half the length): 0.1565 /
+  0.00532 trimmed on the held-out documents. Both will also be read on the fresh sequences.
+- Written down beforehand. From 10M to 100M token-steps this design's trimmed numbers fell from 0.2106 / 0.00739
+  to 0.1573 / 0.00548, which is 8.4% / 8.6% per doubling. If that rate held, 200M would give about 0.143 / 0.0049.
+  Gains per doubling usually shrink, so I expect 4% to 8%. Under 3% would say more steps are not a lever for this
+  design at this size.
+- What it can show: what twice the training is worth for this one design. What it cannot: the schedule stretches
+  with the run (the cooldown is its last quarter), so this is a run twice as long, not the 100M run continued; one
+  seed; nothing about other designs.
+- Started at 13:07 (log `runs/kl_200M/lat_capctl_32M.log`, written by the wrapper).
