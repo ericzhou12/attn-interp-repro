@@ -2625,3 +2625,35 @@ No GPU run.
   last message ("nvm dont do this its chill", 01:33), which was about a settings clean-up he had asked for and
   then cancelled, and which the check read as covering the agent's task. The task was not restarted and was not
   done another way. It waits for Eric to say whether he wants it.
+
+### 2026-12-28: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/kl_r5/lat_capctl --pin qk --lr 1.2e-3 --lateral --cap-mode control`
+- variant: pinqk_capctl_lat (256 neurons/head, full encoder W, two passes with lateral weights S); neuron params 237.6% of native Q+K (14951424 stored, 14951424 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.007278, kl_attn_pattern 0.2072, attn_output_nmse 0.1135, q_neurons_active_per_token 18.23, k_neurons_active_per_token 18.3, q_dead_fraction 0, k_dead_fraction 0
+- results: `runs/kl_r5/lat_capctl/results.json`
+
+### 2026-12-28: the second pass with the cap controller, and the 100M run of that design (04:00)
+
+The screen's own entry is above (`runs/kl_r5/lat_capctl`). 10M token-steps, seed 0, `--pin qk --lr 1.2e-3`.
+
+| Run | As trained | Firing Q / K | Trimmed to the cap (both KLs, GPU) | Against the baseline, trimmed |
+|---|---|---|---|---|
+| baseline | 0.2419 / 0.00876 | 16.8 / 16.4 | 0.2424 / 0.00877 | |
+| second pass | 0.2229 / 0.00801 | 16.7 / 16.3 | 0.2232 / 0.00802 | -7.9% / -8.6% |
+| **second pass + cap controller** | **0.2072 / 0.00728** | 18.2 / 18.3 | **0.2106 / 0.00739** | **-13.1% / -15.8%** |
+
+- commands: `python analysis/firing_rates.py runs/kl_r5/lat_capctl runs/kl_r5/lat --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seqs 200 --trim ckpt_trimmed.pt --out runs/firing_rates_kl_r5_trim.json`
+  (CPU), then `python analysis/seen_vs_unseen.py RUN --cache ~/.cache/qkn/Qwen3-1.7B_L12 --ckpt ckpt_trimmed.pt --groups 1 --out RUN/trimmed_eval.json`
+  for those two runs and `runs/kl_r3/pin_qk_lr1.2e-3` (GPU, the 24 held-out documents).
+- As trained the controlled run overshoots the cap as the others did (median rate 7.12% / 7.08%, 63% / 58% of
+  neurons over 7%, largest 8.9%). Trimming lowered 3,751 biases; on other sequences it then fires 17.6 / 17.4 per
+  token. Only the trimmed numbers count.
+- Reading: the two changes add up (8% and 4% on attention-pattern KL separately, 13% together), and next-token KL
+  gains more than attention-pattern KL. This is the best 10M design on both numbers, at 238% of the original
+  query and key size (the plain design is 213%).
+- Started at 03:58: `bash scripts/train_guarded.sh runs/kl_100M/lat_capctl --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --lr 1.2e-3 --pin qk --lateral --cap-mode control`.
+  To beat: `runs/kl_100M/pin_qk`, 0.1956 / 0.00682 (0.1959 / 0.00683 trimmed), at lr 6e-4 without the two changes.
+  Three things differ from that run (learning rate, second pass, controller), so the 100M comparison shows the
+  design as a whole, not each part.

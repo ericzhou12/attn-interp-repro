@@ -1,0 +1,17 @@
+{
+  "run": "runs/kl_r5/lat",
+  "ckpt": "ckpt_trimmed.pt",
+  "sequences_per_group": 24,
+  "unseen": {
+    "kl_attn_pattern": 0.22319292773803076,
+    "kl_next_token": 0.008019087021239102,
+    "attn_output_nmse": 0.12260485875109832
+  },
+  "seen": [
+    {
+      "kl_attn_pattern": 0.20917712152004242,
+      "kl_next_token": 0.006308117920222382,
+      "attn_output_nmse": 0.1189340849717458
+    }
+  ]
+}

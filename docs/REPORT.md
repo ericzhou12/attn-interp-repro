@@ -1,6 +1,6 @@
 # Report: query and key neurons on one layer of Qwen3-1.7B
 
-Last updated: 2026-12-28 03:45.
+Last updated: 2026-12-28 04:00.
 
 **Change of goal, 17:15.** The aim is now the lowest KL to the base model at the post's 7% cap, not a
 smaller layer. That work is in "Lowering the KL (the current goal)". The size figures below are relative to one layer's query and key matrices: the full
@@ -972,6 +972,7 @@ tested without training are marked):
 | Hidden layer four times as wide (4,096) | 0.223 / 0.0085, 15.9 firing | About 2% better than 1,024 at equal firing, at 2.3 times the size. Not worth it |
 | **Second pass in which neurons act on each other** (`--lateral`) | **0.223 / 0.0080**, 16.5 firing, 238% of the original size | **8% / 9% better at equal firing: the best single change.** Known as learned iterative sparse coding (2010). The matrix it learns is mostly inhibition |
 | Second pass + hidden layer | 0.217 / 0.0081, 16.2 firing, 404% | 3% better again on attention-pattern KL, slightly worse on next-token KL. The two overlap |
+| **Second pass + cap controller** | 0.207 / 0.0073 as trained; **0.211 / 0.0074 trimmed to the cap, against 0.242 / 0.0088** | **13% / 16% better with the cap enforced: the best 10M design.** 238% of the original size. A 100M run of it started at 03:58 |
 Built on 2026-12-27: `finetune_e2e.py`, a fine-tuning stage that trains on the model's final output
 directly (end-to-end, known from sparse-autoencoder work). It targets next-token KL itself and needs the
 whole model in the loop, so it is slow (about 700 tokens per second here, against 16,700 for ordinary

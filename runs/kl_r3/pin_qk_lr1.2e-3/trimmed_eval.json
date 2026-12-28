@@ -1,0 +1,17 @@
+{
+  "run": "runs/kl_r3/pin_qk_lr1.2e-3",
+  "ckpt": "ckpt_trimmed.pt",
+  "sequences_per_group": 24,
+  "unseen": {
+    "kl_attn_pattern": 0.24235574528574944,
+    "kl_next_token": 0.00877396083281686,
+    "attn_output_nmse": 0.13461851328611374
+  },
+  "seen": [
+    {
+      "kl_attn_pattern": 0.22687992577751478,
+      "kl_next_token": 0.0070250719630469876,
+      "attn_output_nmse": 0.1307157234599193
+    }
+  ]
+}
