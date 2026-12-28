@@ -2894,3 +2894,7 @@ seed 0, 7% cap, 100M token-steps; the best run, every neuron trimmed to the cap)
   - What this cannot show: these are examples read by eye, picked by frequency, on text the run trained on; the
     "fires on" lists are each neuron's strongest firing per sequence, a rough guide. 3 toy tests in
     `tests/test_veto_examples.py`.
+- Page (08:18): two small figures after the full-length-runs chart, "What the other neurons do to a neuron"
+  (per word: 21.0 pass alone, 3.8 cancelled, 0.4 pushed over, 17.6 fire) and "The run depends on the cancelling"
+  (the ablation rows above beside the matched control, 0.191). The paragraph's "recruits more than it silences"
+  sentence was replaced in the earlier commit. Checked in dark mode at 1280 px and 500 px.

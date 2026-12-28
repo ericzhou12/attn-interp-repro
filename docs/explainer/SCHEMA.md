@@ -234,6 +234,7 @@ under `kl_firing`, `kl_trimmed`, `kl_seen`, `kl_pairs`, `kl_cards` and `kl_best`
       "query": { "share_negative": 0.53,        // of the neuron-to-neuron amounts
                  "read_correlation": -0.64,     // of an amount with the similarity of the two neurons' readings
                  "first_guess_firing": 14.1,    // neurons per token in the first pass
+                 "final_firing": 17.7,          // neurons per token that fire in the end
                  "silenced": 0.03, "new": 0.23, // of the first guess; of the final firing
                  "new_activation": 0.08,        // share of the final activation carried by the new firings
                  "under_threshold": 0.10,       // how far under the first guess's threshold such a neuron's first value was (median, in spreads)

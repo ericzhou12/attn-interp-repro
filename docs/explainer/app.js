@@ -572,6 +572,7 @@
       svg.append(mark, hit);
       // histograms label bin edges, other column charts label the bar
       if (i % every === 0 && b.label !== '') svg.append(sv('text', { x: cfg.edgeTicks ? cx - slot / 2 : cx, y: base + 18, 'text-anchor': 'middle', class: 'tick' }, b.axis !== undefined ? b.axis : b.label));
+      if (cfg.values) svg.append(sv('text', { x: cx, y: top - 6, 'text-anchor': 'middle', 'pointer-events': 'none' }, (cfg.yFmt || numFmt)(b.value)));   // only for a handful of columns
     });
     if (cfg.outline) {
       // a second distribution over the same bins, drawn as a stepped line on top of the columns
@@ -934,6 +935,43 @@
         rows: xsA.map((xv) => { const f = (r, k) => { const p = curve(r, k).find((q) => q[0] === xv); return p ? klf(p[1]) : ''; };
           return [sig(xv, 3), f(plain, 'kl_attn_pattern'), f(std, 'kl_attn_pattern')].concat(extra.map((x) => f(x.run, 'kl_attn_pattern')))
             .concat([f(plain, 'kl_next_token'), f(std, 'kl_next_token')]).concat(extra.map((x) => f(x.run, 'kl_next_token'))); }) });
+
+    // what the second pass of the best run does: counted per word, and with parts of it switched off
+    const LQ = B && B.lateral ? B.lateral.query : null, LK = B && B.lateral ? B.lateral.key : null;
+    if (LQ && LQ.held_back != null && LQ.final_firing != null) {
+      const sides = [LQ, LK], avg = (f) => (f(LQ) + f(LK)) / 2;
+      const steps = [
+        { axis: 'alone', label: 'would fire on its own reading', f: (s) => s.own_read_firing },
+        { axis: 'cancelled', label: 'cancelled by other neurons', f: (s) => s.own_read_firing * s.held_back },
+        { axis: 'pushed', label: 'fires only with a push from other neurons', f: (s) => s.final_firing * s.pushed_up },
+        { axis: 'final', label: 'fires in the end', f: (s) => s.final_firing }];
+      figure(figs, { title: 'What the other neurons do to a neuron',
+        note: 'Neurons per word in one head of the best run, mean of the query and key sides. \u201cAlone\u201d counts the neurons whose own reading of the word passes the threshold. '
+          + 'Other neurons of the head cancel ' + pct(avg((s) => s.held_back), 0) + ' of those and push a few others over, which leaves the final count. '
+          + pct(1 - avg((s) => s.pushed_up), 0) + ' of the neurons that fire in the end passed the threshold on their own reading.',
+        }, (plot, W) => columnChart(plot, W, { bars: steps.map((st) => ({ label: st.label, axis: st.axis, value: avg(st.f), color: ARCH,
+          tip: [{ name: 'query side', value: sig(st.f(LQ), 3) }, { name: 'key side', value: sig(st.f(LK), 3) }] })),
+          values: true, yFmt: (v) => (v % 1 ? v.toFixed(1) : String(v)), yLabel: 'neurons per word', headroom: 1.18, height: 250, aria: 'Neurons per word: passing alone, cancelled, pushed over, firing in the end' }),
+        { cols: ['', 'query side', 'key side'], rows: steps.map((st) => [st.label].concat(sides.map((s) => sig(st.f(s), 3)))) });
+    }
+    const AB = B && B.ablation ? B.ablation.variants : null;
+    if (AB) {
+      const names = [['as trained', 'as trained', 'the second pass as trained'], ['no pushing up', 'no push', 'no neuron pushed up (negative shifts only)'],
+        ['no silencing', 'no cancel', 'no neuron cancelled (positive shifts only)'], ['second pass off', 'neither', 'no shifts at all (own reading only)']];
+      const rowsA = names.map((nm) => ({ v: AB.find((x) => x.variant === nm[0]), axis: nm[1], label: nm[2] })).filter((r) => r.v);
+      const ecT = ctl && B.control && B.control.run === ctl.path ? B.control.unseen : null;
+      figure(figs, { title: 'The run depends on the cancelling',
+        note: 'The best run\u2019s finished layer, re-measured on held-out text with part of the second pass switched off and nothing retrained. Without the cancelling it is as bad as with no second pass at all. '
+          + 'This shows what the trained layer leans on, not what training without that part would give'
+          + (ecT ? ': the matched run trained with no second pass (grey, \u201ccontrol\u201d) reaches ' + klf(ecT.kl_attn_pattern) + '.' : '.'),
+        }, (plot, W) => columnChart(plot, W, { bars: rowsA.map((r) => ({ label: r.label, axis: r.axis, value: r.v.kl_attn_pattern, color: ARCH,
+          tip: [{ name: 'attention-pattern KL', value: klf(r.v.kl_attn_pattern) }, { name: 'neurons firing per word', value: sig(r.v.firing, 3) }] }))
+            .concat(ecT ? [{ label: 'the matched run, trained with no second pass', axis: 'control', value: ecT.kl_attn_pattern, color: OTHER }] : []),
+          values: true, yFmt: (v) => klf(v), yLabel: 'attention-pattern KL (nats)', headroom: 1.18, height: 250,
+          aria: 'Attention-pattern KL of the best run with parts of its second pass switched off' }),
+        { cols: ['second pass', 'attention-pattern KL', 'neurons firing per word'], rows: rowsA.map((r) => [r.label, klf(r.v.kl_attn_pattern), sig(r.v.firing, 3)])
+            .concat(ecT ? [['the matched run, trained with no second pass', klf(ecT.kl_attn_pattern), sig(act(ctl), 3)]] : []) });
+    }
 
     // every short screen placed by how many neurons fire: the plain method at several caps is the yardstick
     const screens = (D.runs.kl_screens || []).filter(runDone);

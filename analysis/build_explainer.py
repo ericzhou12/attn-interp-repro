@@ -178,6 +178,7 @@ def closer(manifest: dict) -> dict:
             best["lateral"] = {side: {"share_negative": lm[side]["matrix"]["share_negative"],
                                       "read_correlation": lm[side]["matrix"]["by_similarity"]["read"]["correlation"],
                                       "first_guess_firing": lm[side]["text"]["first_guess_firing_per_token"],
+                                      "final_firing": lm[side]["text"]["final_firing_per_token"],
                                       "silenced": lm[side]["text"]["share_of_first_guess_silenced"],
                                       "new": lm[side]["text"]["share_of_final_firing_new"],
                                       "new_activation": lm[side]["text"].get("share_of_final_activation_new"),
