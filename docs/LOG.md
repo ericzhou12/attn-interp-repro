@@ -2136,3 +2136,66 @@ entry).
 - data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
 - numbers: kl_next_token 0.009415, kl_attn_pattern 0.2587, attn_output_nmse 0.1455, q_neurons_active_per_token 16.89, k_neurons_active_per_token 16.39, q_dead_fraction 0, k_dead_fraction 0.0004883
 - results: `runs/kl_r3/pin_qk_muon_6e-3/results.json`
+
+### 2026-12-28: reading of the `kl_r3` screens, and a change of direction (00:00)
+
+Seven 10M screens on the standardised design (entries above, 2026-12-27 22:27 to 23:58). Seed 0, 7% cap,
+attention-pattern KL / next-token KL, firing = query / key neurons per token. Against `runs/kl_r2/pin_qk`
+(0.2673 / 0.00958, firing 16.9 / 16.4).
+
+| Change | Result | Against the default | Firing |
+|---|---|---|---|
+| batch 2, lr 1.2e-3 | 0.2365 / 0.00846 | -11.5% / -11.7% | 16.1 / 15.7 |
+| lr 1.2e-3 | 0.2419 / 0.00876 | -9.5% / -8.6% | 16.8 / 16.4 |
+| Muon for the matrices (lr-mat 6e-3) | 0.2587 / 0.00942 | -3.2% / -1.7% | 16.9 / 16.4 |
+| constant vector (`--out-bias`) | 0.2760 / 0.00980 | +3.3% / +2.3% | 16.9 / 16.4 |
+| output term 3x | 0.2823 / 0.00922 | +5.6% / -3.8% | 17.1 / 16.6 |
+| lr 3e-4 | 0.3078 / 0.01099 | +15.2% / +14.7% | 17.0 / 16.4 |
+
+- The learning rate is the one clear lever among the settings: 3e-4, 6e-4 and 1.2e-3 give 0.308, 0.267 and 0.242 at
+  the same firing count, with no dead neurons. The runs are short of steps, not unstable. The default (6e-4) was
+  chosen for the plain design, where larger steps killed neurons; standardising removed that. Batch 2 adds about
+  2% more at a slightly lower firing count and the same speed (16.7k tokens/s).
+- Muon, worse than AdamW on the plain design, is slightly better here. Not pursued.
+- What these cannot show: the size of the learning-rate gain over 100M token-steps. Short runs favour high rates.
+- **Decision (Eric, 23:50):** no more setting sweeps; one screen above and one below a default is enough. He wants
+  larger changes (architecture, objective, a mixture of experts), and accepts that many will fail. From here on
+  the fixed settings for comparing designs are `--pin qk --lr 1.2e-3` at batch 8 (baseline 0.2419 / 0.00876, 16.6
+  firing). Dropped from the queue: a screen at lr 2.4e-3. Every design is still compared at equal firing per token.
+- Queue of larger changes: (1) a wider layer at a tighter per-neuron cap, same firing per token
+  (`--neurons-per-head 512 --rate-cap 0.035`, then 1024 at 1.75%); this is the dictionary-size lever known from
+  sparse-autoencoder scaling work and needs no new code; (2) the end-to-end fine-tune; (3) a hidden layer in the
+  neurons' encoder (`--enc-hidden`, the "amortisation gap" fix); (4) a router over blocks of neurons
+  (`--experts`, known as Switch sparse autoencoders); (5) a controller that holds each neuron at the cap with no
+  penalty term (`--cap-mode control`). (3) to (5) are being written by agents.
+- Agents: three Opus 5.6 agents were started for (3), (4), (5) at 23:58. The ones for (3) and (5) were stopped
+  by safeguards before reading or writing anything (the message for one: "Opus 5.6's safeguards flagged this
+  session", category `frontier_llm`). Both tasks were handed to Opus 5.5 agents at 00:00, as Eric's standing rule
+  says. The 5.6 agent for (4) was stopped at 00:03 after one untested draft edit; that task also went to an Opus 5.5 agent, with the draft named as optional reading. So all three were stopped tonight.
+
+### 2026-12-28: a per-head sharpness correction would gain nothing (00:00)
+
+A check, no training. The model rescales each head's query and key vector to a fixed size, so the neurons cannot
+change how sharp a head's attention is by making their vectors longer. If the rebuilt patterns were systematically
+too flat or too sharp, one number per head (a scale on the scores) would fix it.
+
+- how: for `runs/kl_100M/pin_qk`, the rebuilt layer's scores were multiplied by a scale from 0.85 to 1.4, with and
+  without an offset on the first token's score (-0.6 to 0.6), per head. The best values were picked on 16 cached
+  training sequences and evaluated on the 24 held-out documents (CPU; a scratch script, not kept in the repo).
+- model and data: Qwen/Qwen3-1.7B layer 12; attention-pattern KL as saved 0.1956.
+- numbers: the best scale is 1.00 for every one of the 16 heads, and the best first-token offset is 0 for 14 of
+  them (0.15 for two, which is worse on held-out text: 0.1958). One scale for all heads: 0.90 gives 0.219, 0.95
+  gives 0.2015, 1.05 gives 0.2005, 1.10 gives 0.215.
+- Reading: the patterns are already as sharp as they should be. Training on the pattern KL calibrates this by
+  itself. Idea dropped.
+
+### 2026-12-28: end-to-end fine-tune, Qwen/Qwen3-1.7B layer 12, --train dec, seed 0
+
+- command: `python finetune_e2e.py runs/kl_100M/pin_qk --cache ~/.cache/qkn/Qwen3-1.7B_L12 --out runs/e2e/smoke_dec --tokens 2e5 --eval-every 1e5 --w-e2e 10 --device mps`
+- from: `runs/kl_100M/pin_qk/ckpt_last.pt` (pinqk+e2e_dec)
+- loss: 10 x next-token KL at 256 positions per sequence + 1 x attention-pattern KL + 1 x block-output NMSE; lr 0.0001, batch 2, 789504 parameters trained
+- data: token ids of `~/.cache/qkn/Qwen3-1.7B_L12`, 0.20M training tokens (0.012 epochs over 16.00M), 24576 held-out tokens
+- before: kl_next_token 0.006822, kl_attn_pattern 0.1956, attn_output_nmse 0.1069, q_neurons_active_per_token 16.88, k_neurons_active_per_token 16.68, q_dead_fraction 0, k_dead_fraction 0
+- after: kl_next_token 0.006812, kl_attn_pattern 0.1959, attn_output_nmse 0.1071, q_neurons_active_per_token 16.88, k_neurons_active_per_token 16.68, q_dead_fraction 0, k_dead_fraction 0
+- speed: 691 training tokens/s on mps
+- results: `runs/e2e/smoke_dec/results.json`

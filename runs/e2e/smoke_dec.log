@@ -1,0 +1,19 @@
+Loading weights:   0%|          | 0/311 [00:00<?, ?it/s]Loading weights:   0%|          | 1/311 [00:00<02:15,  2.29it/s]Loading weights:  54%|█████▍    | 169/311 [00:00<00:00, 409.67it/s]Loading weights:  85%|████████▍ | 263/311 [00:00<00:00, 460.74it/s]Loading weights: 100%|██████████| 311/311 [00:00<00:00, 388.47it/s]
+device=mps  Qwen/Qwen3-1.7B layer 12, from runs/kl_100M/pin_qk/ckpt_last.pt (pinqk+e2e_dec); training 789,504 parameters (dec); 97 steps of 2 x 1024 tokens
+eval at 0.000M: next-token KL 0.00682  attn KL 0.1956  out NMSE 0.1069  firing per token Q 16.88 K 16.68  dead Q 0.000 K 0.000
+start against the run's own last evaluation (relative): kl_attn_pattern +0.00e+00, kl_next_token +0.00e+00, attn_output_nmse +0.00e+00
+first batch: recomputed block inputs vs the cache's float16 copy, largest difference 3.63e-04 of the largest value
+step 0/97 tok 0.002M  e2e 0.00474  attn 0.18427  out 0.10099  lr 0.00e+00  2539 tok/s
+step 10/97 tok 0.023M  e2e 0.00597  attn 0.18512  out 0.11144  lr 9.92e-05  750 tok/s
+step 20/97 tok 0.043M  e2e 0.00644  attn 0.18083  out 0.10926  lr 9.35e-05  724 tok/s
+step 30/97 tok 0.063M  e2e 0.00754  attn 0.19232  out 0.10983  lr 8.27e-05  716 tok/s
+step 40/97 tok 0.084M  e2e 0.00612  attn 0.17926  out 0.10472  lr 6.82e-05  712 tok/s
+eval at 0.100M: next-token KL 0.00681  attn KL 0.1959  out NMSE 0.1071  firing per token Q 16.88 K 16.68  dead Q 0.000 K 0.000
+step 50/97 tok 0.104M  e2e 0.00522  attn 0.17772  out 0.09986  lr 5.16e-05  721 tok/s
+step 60/97 tok 0.125M  e2e 0.00362  attn 0.16842  out 0.10667  lr 3.48e-05  705 tok/s
+step 70/97 tok 0.145M  e2e 0.00544  attn 0.18664  out 0.10302  lr 1.97e-05  697 tok/s
+step 80/97 tok 0.166M  e2e 0.00572  attn 0.18032  out 0.09962  lr 8.16e-06  694 tok/s
+step 90/97 tok 0.186M  e2e 0.00842  attn 0.18345  out 0.09573  lr 1.42e-06  691 tok/s
+step 96/97 tok 0.199M  e2e 0.00607  attn 0.18248  out 0.09903  lr 2.91e-08  691 tok/s
+eval at 0.199M: next-token KL 0.00681  attn KL 0.1959  out NMSE 0.1071  firing per token Q 16.88 K 16.68  dead Q 0.000 K 0.000
+done. results in runs/e2e/smoke_dec/results.json

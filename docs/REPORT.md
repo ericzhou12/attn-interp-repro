@@ -1,6 +1,6 @@
 # Report: query and key neurons on one layer of Qwen3-1.7B
 
-Last updated: 2026-12-27 23:05.
+Last updated: 2026-12-28 00:05.
 
 **Change of goal, 17:15.** The aim is now the lowest KL to the base model at the post's 7% cap, not a
 smaller layer. That work is in "Lowering the KL (the current goal)". The size figures below are relative to one layer's query and key matrices: the full
@@ -111,7 +111,9 @@ Every number below is from the real Qwen3-1.7B weights unless it is marked toy.
 | Why unstandardised neurons stay under the cap | **Done.** The cap acts on a per-batch rate that moves by 1 point between batches; neurons settle 2 to 3 standard deviations under it |
 | Standardised design at 100M token-steps | **Done: 0.196 / 0.0068**, 23% better than the baseline on both numbers and at the post's attention-pattern KL (0.200 / 0.0062). Unchanged when every neuron is trimmed to the cap (0.196 / 0.0068) |
 | Does the standardised design memorise the cached text | **Done.** A little more than the baseline: 4.8% / 17% better on training text than on held-out text, against 2.8% / 10% |
-| Seven screens on top of the standardised design (10M each) | Running since 22:27 |
+| Seven screens on top of the standardised design (10M each) | **Done.** Twice the learning rate is 9.5% / 8.6% better at equal firing (0.242 / 0.0088), and batch 2 with it 12% / 12% (0.237 / 0.0085). Half the rate is 15% worse. Muon +3%, output weight and the constant vector no help |
+| Larger changes (wider layer, end-to-end fine-tune, hidden-layer encoder, router over neuron blocks, cap controller) | Started 2026-12-28 00:00. First two are on the GPU; the other three are being written |
+| A per-head sharpness correction | **Done, no gain.** The best scale is exactly 1.0 for every head |
 | End-to-end fine-tuning stage (`finetune_e2e.py`) | Built and tested on toy models and one real CPU step. No GPU run yet |
 | Which heads the standardised run improves | **Done.** All 16, by 20% to 29% |
 | What the lower KL costs in sparsity | **Done.** 354 pairs behind a strong link against 240 (post: 322); cancellation 1.60 against 1.46 (post: 1.60) |
@@ -925,13 +927,35 @@ Seed 0 throughout, one seed each; two seeds of the baseline differ by about 1%.
   changes during training (AdamW cannot move a vector of length 22 far in 1,220 steps), so what was tested is
   close to a fixed constant; a freely trained one is untested.
 
-**5. Next.** Running now (`runs/kl_r3`, seven 10M screens): the constant vector with and without
-standardising, and on the standardised design a higher and a lower learning rate, batch 2, the
-output weight and Muon. Then a 100M run of the best combination, a 100M run of the post's keys-only
-version as a matched control, and a run on a cache twice the size to test the repeated-text guess.
-Built at 22:50 and not yet run on the GPU: `finetune_e2e.py`, a fine-tuning stage that trains on the model's
-final output directly (end-to-end, known from sparse-autoencoder work). It targets next-token KL itself and
-needs the whole model in the loop, so it is slow and is used as a short stage after ordinary training.
+**5. Settings on the standardised design** (`runs/kl_r3`, 10M token-steps each, against 0.267 / 0.0096).
+
+| Change | Attention-pattern KL | Next-token KL | Against the default |
+|---|---|---|---|
+| batch 2 at twice the learning rate | 0.237 | 0.0085 | -12% / -12% |
+| twice the learning rate (1.2e-3) | 0.242 | 0.0088 | -9.5% / -8.6% |
+| Muon for the matrices | 0.259 | 0.0094 | -3% / -2% |
+| constant vector per head | 0.276 | 0.0098 | +3% / +2% |
+| output term weighted 3x | 0.282 | 0.0092 | +6% / -4% |
+| half the learning rate (3e-4) | 0.308 | 0.0110 | +15% / +15% |
+
+All fire the same number of neurons (16.6 per token, 15.9 for batch 2), so these are like-for-like. The
+default learning rate was too low for this design: the runs are short of steps, and standardising removed
+the dead neurons that made larger steps unsafe before. A short run favours a high rate more than a long one
+does, so the size of this gain at 100M token-steps is not known.
+
+**6. Next: larger changes, not more settings** (Eric's direction, 2026-12-27 23:50). The settings above are
+frozen at `--pin qk --lr 1.2e-3`, and each idea below is compared at equal firing per token:
+a layer two or four times as wide with each neuron firing proportionally less often; an end-to-end
+fine-tune on next-token KL; a hidden layer in the neurons' encoder; a router that sends each token to
+one block of neurons (a mixture of experts); a controller that holds each neuron exactly at the cap. All
+five exist in the sparse-autoencoder literature in some form; none has been tried on these neurons. Kept
+for idle GPU time: a 100M run of the post's keys-only version as a matched control, and a run on a cache
+twice the size to test the repeated-text guess.
+Built on 2026-12-27: `finetune_e2e.py`, a fine-tuning stage that trains on the model's final output
+directly (end-to-end, known from sparse-autoencoder work). It targets next-token KL itself and needs the
+whole model in the loop, so it is slow (about 700 tokens per second here, against 16,700 for ordinary
+training) and is used as a short stage after ordinary training. Its first GPU run reproduced the starting
+numbers exactly; the first real runs are in progress.
 
 ## How this differs from the post
 
