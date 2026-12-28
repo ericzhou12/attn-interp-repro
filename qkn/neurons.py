@@ -19,6 +19,9 @@ out_bias  a trained constant vector ``c`` per head is added: ``out = sum_a z_a *
 enc_hidden  H: one hidden layer per side, shared by its heads, gives every neuron a second read:
        ``u = W x + W2 gelu(V x + v0)``, with ``W2`` (n_heads, n_neurons, H) starting at zero. A neuron's input
        side is then no longer one linear read; its output side is unchanged. Full encoder and ReLU only.
+
+A fourth, ``experts=E``, splits each head's neurons into E equal blocks and lets only one block act on a token: the
+one with the largest logit of a trained router ``R x + r0`` (the idea of Switch sparse autoencoders).
 """
 from __future__ import annotations
 
@@ -33,6 +36,9 @@ PIN_EPS, PIN_MOMENTUM = 1e-5, 0.05
 # tuned: for a Gaussian u at a 7% firing rate a window of 0.1 holds 1.3% of tokens, about 110 of an 8 x 1,024
 # batch, while the firing rate changes by only 0.7 points either way across it.
 JUMP_EPS = 0.1
+# With experts and pinning, a block that a training batch sends fewer tokens than this is standardised with the
+# running statistics instead of the batch's: a variance over a handful of tokens can be near zero.
+EXPERT_MIN_TOKENS = 16
 
 
 class JumpReLU(torch.autograd.Function):
@@ -65,7 +71,7 @@ class HeadNeurons(nn.Module):
     def __init__(self, d_model: int, n_heads: int, head_dim: int, n_neurons: int,
                  gain_min: float = 0.8, gain_max: float = 2.5, enc_rank: int | None = None,
                  freeze_proj: bool = False, pin: bool = False, act: str = "relu", jump_eps: float | None = None,
-                 out_bias: bool = False, enc_hidden: int | None = None):
+                 out_bias: bool = False, enc_hidden: int | None = None, experts: int | None = None):
         super().__init__()
         if act not in ("relu", "jump"):
             raise ValueError(f"act must be relu or jump, got {act}")
@@ -100,6 +106,17 @@ class HeadNeurons(nn.Module):
             self.V = nn.Parameter(torch.randn(enc_hidden, d_model) / d_model ** 0.5)
             self.v0 = nn.Parameter(torch.zeros(enc_hidden))
             self.W2 = nn.Parameter(torch.zeros(n_heads, n_neurons, enc_hidden))
+        self.experts = experts
+        self.last_route: torch.Tensor | None = None  # (..., n_heads, experts), one-hot, kept for the balance term
+        if experts is not None:
+            if experts < 2 or n_neurons % experts:
+                raise ValueError(f"experts must be at least 2 and divide the {n_neurons} neurons per head, got {experts}")
+            if enc_rank is not None or act != "relu":
+                raise ValueError("experts works with the full encoder and the relu activation only")
+            if enc_hidden is not None:
+                raise ValueError("experts does not combine with enc_hidden (calibration reads W x alone)")
+            self.R = nn.Parameter(torch.zeros(n_heads, experts, d_model))  # set by init_router
+            self.r0 = nn.Parameter(torch.zeros(n_heads, experts))
 
     encoder_name = "W"  # the parameter whose rows are the neurons' read weights
 
@@ -130,6 +147,36 @@ class HeadNeurons(nn.Module):
         var = (s2 / len(x) - (s1 / len(x)).pow(2)).clamp_min(0)
         self.V.mul_((1 / var.sqrt().clamp_min(1e-6)).to(self.V)[:, None])
 
+    def router_params(self) -> list[nn.Parameter]:
+        return [] if self.experts is None else [self.R, self.r0]
+
+    def route(self, x: torch.Tensor) -> torch.Tensor:
+        """One-hot choice of block per token and head, (..., n_heads, experts): the largest logit of R x + r0. Its
+        gradient is that of the softmax of the logits (straight-through)."""
+        logits = F.linear(x.to(self.R.dtype), self.R.flatten(0, 1), self.r0.flatten())
+        soft = logits.unflatten(-1, (self.n_heads, self.experts)).softmax(-1)
+        hard = torch.zeros_like(soft).scatter_(-1, soft.argmax(-1, keepdim=True), 1.0)
+        return hard + (soft - soft.detach())
+
+    def _per_block(self, a: torch.Tensor, route: torch.Tensor) -> torch.Tensor:
+        """a (..., n_heads, n_neurons) times the routing weight of each neuron's block."""
+        return (a.unflatten(-1, (self.experts, -1)) * route[..., None]).flatten(-2)
+
+    def _routed_stats(self, u: torch.Tensor, route: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """Mean and variance of each neuron's u over this batch's tokens that go to its block (position 0 left out),
+        and an update of the running ones. A block with under EXPERT_MIN_TOKENS tokens keeps its running ones."""
+        w = route.detach()[:, 1:]
+        n = w.sum((0, 1))[..., None]                                                 # (n_heads, experts, 1)
+        enough = (n >= EXPERT_MIN_TOKENS).expand(-1, -1, self.n_neurons // self.experts).flatten(1)
+        avg = lambda a: (self._per_block(a, w).sum((0, 1)).unflatten(-1, (self.experts, -1)) / n.clamp_min(1)).flatten(1)  # noqa: E731
+        rest = u[:, 1:]
+        mean = torch.where(enough, avg(rest), self.pin_mean)
+        var = torch.where(enough, avg((rest - mean).square()), self.pin_var)
+        with torch.no_grad():  # a block kept on its running statistics moves by nothing
+            self.pin_mean.lerp_(mean, PIN_MOMENTUM)
+            self.pin_var.lerp_(var, PIN_MOMENTUM)
+        return mean, var
+
     def _linear(self, x: torch.Tensor, b: torch.Tensor | None = None) -> torch.Tensor:
         """W x, or W x + b."""
         # neurons stay in their own dtype (float32) even if the frozen model runs in half precision
@@ -141,11 +188,12 @@ class HeadNeurons(nn.Module):
             return (u if b is None else u + b).unflatten(-1, (self.n_heads, self.n_neurons))
         return F.linear(x.to(w.dtype), w, b).unflatten(-1, (self.n_heads, self.n_neurons))
 
-    def signal(self, x: torch.Tensor) -> torch.Tensor:
+    def signal(self, x: torch.Tensor, route: torch.Tensor | None = None) -> torch.Tensor:
         """The pre-bias value u: W x, standardised per neuron when pinning is on.
 
         In training mode a pinned module uses this batch's statistics over every token except position 0 of each
         sequence (an outlier), lets gradients through them, and updates the running ones. Eval mode uses those.
+        With experts the statistics are over the tokens routed to the neuron's block (``route``: x's routing, if known).
         """
         u = self._linear(x)
         if self.pin:
@@ -154,6 +202,10 @@ class HeadNeurons(nn.Module):
                 if u.dim() != 4 or u.shape[1] < 2:
                     raise ValueError("pinned neurons in training mode need (batch, sequence, d_model) inputs, so that "
                                      "position 0 can be left out; call .eval() to use the running statistics")
+                if self.experts:
+                    # the running statistics are updated in place, so the ones in use are taken as a copy
+                    mean, var = self._routed_stats(u, self.route(x) if route is None else route)
+                    return (u - mean) / (var + PIN_EPS).sqrt()
                 rest = u[:, 1:]
                 mean, var = rest.mean((0, 1)), rest.var((0, 1), unbiased=False)
                 with torch.no_grad():
@@ -163,7 +215,10 @@ class HeadNeurons(nn.Module):
         return u + self.u_shift if self.act == "jump" else u
 
     def pre(self, x: torch.Tensor) -> torch.Tensor:
-        """u + b: the neuron fires where this is positive."""
+        """u + b: the neuron fires where this is positive. With experts it is 0 where the token goes to another block."""
+        if self.experts:
+            route = self.route(x)
+            return self._per_block(self.signal(x, route) + self.b, route.detach())
         if self.pin or self.act == "jump":
             return self.signal(x) + self.b
         return self._linear(x, self.b)
@@ -182,6 +237,11 @@ class HeadNeurons(nn.Module):
         if self.act == "jump":
             u = self.signal(x)
             pre, z = u + self.b, JumpReLU.apply(u, -self.b, self.jump_width)
+        elif self.experts:
+            self.last_route = route = self.route(x)
+            pre = self.signal(x, route) + self.b
+            # the straight-through weight also tells the router what the blocks it did not pick would have written
+            z, pre = self._per_block(F.relu(pre), route), self._per_block(pre, route.detach())
         else:
             pre = self.pre(x)
             z = F.relu(pre)
@@ -195,7 +255,12 @@ class HeadNeurons(nn.Module):
     def calibrate(self, x: torch.Tensor, rate: float) -> None:
         """Set each bias so the neuron fires on ``rate`` of the calibration tokens x (n_tokens, d_model). A pinned
         module's running statistics, and a jump module's window widths, are set from the same tokens first.
-        x should hold no document-first tokens (train.py skips the first 16 positions)."""
+        x should hold no document-first tokens (train.py skips the first 16 positions).
+        With experts, a neuron's statistics and bias come from the tokens routed to its block; ``rate`` stays its
+        share of ALL tokens, so it fires on about experts x rate of its block's tokens (at most on all of them)."""
+        if self.experts:
+            return self._calibrate_experts(x, rate)
+
         def over_tokens(f):  # on the CPU, because the result is large
             return torch.cat([f(c.to(self.b)).cpu() for c in x.split(4096)])
 
@@ -212,6 +277,51 @@ class HeadNeurons(nn.Module):
             self.jump_width.copy_(self.jump_eps * u.std(0, unbiased=False).clamp_min(1e-6))
         self.b.copy_((-torch.quantile(u.float(), 1.0 - rate, dim=0)).to(self.b))
         self.train(was_training)
+
+    @torch.no_grad()
+    def _calibrate_experts(self, x: torch.Tensor, rate: float) -> None:
+        block = torch.cat([self.route(c.to(self.b)).argmax(-1).cpu() for c in x.split(4096)])  # (n_tokens, n_heads)
+        m = self.n_neurons // self.experts
+        self.b.zero_()
+        for h in range(self.n_heads):
+            for e in range(self.experts):
+                mine, rows = x[block[:, h] == e], slice(m * e, m * (e + 1))
+                if len(mine) < 2:
+                    continue  # nothing to go by: zero bias, and the starting statistics
+                u = torch.cat([F.linear(c.to(self.b), self.W[h, rows]).cpu() for c in mine.split(4096)]).float()
+                if self.pin:
+                    mean, var = u.mean(0), u.var(0, unbiased=False)
+                    self.pin_mean[h, rows], self.pin_var[h, rows] = mean.to(self.b), var.to(self.b)
+                    u = (u - mean) / (var + PIN_EPS).sqrt()
+                keep = max(0.0, 1.0 - rate * len(x) / len(mine))
+                self.b[h, rows] = (-torch.quantile(u, keep, dim=0)).to(self.b)
+
+    @torch.no_grad()
+    def init_router(self, x: torch.Tensor, weight: torch.Tensor, seed: int = 0, max_fit: int = 20_000) -> None:
+        """Start the router from k-means on each head's own native vectors v = (weight of the head) x.
+
+        The logit of block e is v . c_e - |c_e|^2 / 2 for the centred v and centroid c_e, whose largest value is the
+        nearest centroid, so R_e = c_e^T (weight of the head). Then only the offsets r0 are moved, until every block
+        gets the same share of the tokens x (n_tokens, d_model). Last, the logits are scaled so that the winning one
+        leads the runner-up by 1 on average, which leaves the choices alone and the softmax neither flat nor
+        saturated. k-means is fitted on at most ``max_fit`` tokens, spread evenly over x."""
+        from sklearn.cluster import KMeans
+
+        E, x = self.experts, x.cpu().float()
+        weight = weight.cpu().float().unflatten(0, (self.n_heads, self.head_dim))
+        for h in range(self.n_heads):
+            v = x @ weight[h].T
+            mean = v.mean(0)
+            v = v - mean
+            fit = v[torch.linspace(0, len(v) - 1, min(len(v), max_fit)).long()]
+            km = KMeans(E, n_init=3, random_state=seed + h).fit(fit.numpy())
+            c = torch.from_numpy(km.cluster_centers_).float()
+            logits = v @ c.T
+            r = balanced_offsets(logits, -c.pow(2).sum(-1) / 2)
+            top2 = (logits + r).topk(2, dim=-1).values
+            scale = 1.0 / (top2[:, 0] - top2[:, 1]).mean().clamp_min(1e-12)
+            self.R[h] = (scale * c @ weight[h]).to(self.R)
+            self.r0[h] = (scale * (r - c @ mean)).to(self.r0)
 
     @torch.no_grad()
     def set_offset(self, x: torch.Tensor, weight: torch.Tensor) -> None:
@@ -243,7 +353,7 @@ class HeadNeurons(nn.Module):
         with torch.device("meta"):  # no random numbers drawn
             new = type(self)(self.d_model, self.n_heads, self.head_dim, self.n_neurons, self.gain_min, self.gain_max,
                              self.enc_rank, self.freeze_proj, act=self.act, jump_eps=getattr(self, "jump_eps", None),
-                             out_bias=self.out_bias, enc_hidden=self.enc_hidden)
+                             out_bias=self.out_bias, enc_hidden=self.enc_hidden, experts=self.experts)
         new = new.to(self.b.dtype).to_empty(device=self.b.device)
         std = (self.pin_var + PIN_EPS).sqrt()
         state = {k: v for k, v in self.state_dict().items() if not k.startswith("pin_")}
@@ -291,11 +401,14 @@ class FactoredHeadNeurons(HeadNeurons):
 
 def make_neurons(d_model: int, n_heads: int, head_dim: int, n_neurons: int, enc_rank: int | None = None,
                  freeze_proj: bool = False, pin: bool = False, act: str = "relu",
-                 jump_eps: float | None = None, out_bias: bool = False, enc_hidden: int | None = None) -> HeadNeurons:
+                 jump_eps: float | None = None, out_bias: bool = False, enc_hidden: int | None = None,
+                 experts: int | None = None) -> HeadNeurons:
     """HeadNeurons, or FactoredHeadNeurons when ``enc_rank`` is given."""
     extra = dict(pin=pin, act=act, jump_eps=jump_eps, out_bias=out_bias)
     if enc_hidden is not None:  # only the full encoder has it; a factored one is refused by the constructor
         extra["enc_hidden"] = enc_hidden
+    if experts is not None:
+        extra["experts"] = experts
     if enc_rank is None:
         if freeze_proj:
             raise ValueError("freeze_proj needs a factored encoder (enc_rank)")
@@ -314,6 +427,35 @@ def refuse_hidden(ckpt: dict, script: str) -> None:
     """Stop a script that reads a neuron's input as ``W x`` alone if a checkpoint has a hidden encoder layer."""
     if any("W2" in ckpt[side] for side in ("qn", "kn")):
         raise SystemExit(f"{script} does not support checkpoints with a hidden encoder layer (train.py --enc-hidden)")
+
+
+def refuse_experts(ckpt: dict, script: str) -> None:
+    """Stop a script that works out firing from W and b alone if a checkpoint routes tokens to blocks of neurons."""
+    if any("R" in ckpt[side] for side in ("qn", "kn")):
+        raise SystemExit(f"{script} does not support checkpoints with routed blocks of neurons (train.py --experts)")
+
+
+def balanced_offsets(logits: torch.Tensor, r: torch.Tensor, tol: float = 0.002, sweeps: int = 200) -> torch.Tensor:
+    """Offsets r, started from the ones given, for which the largest of ``logits + r`` (n_tokens, E) falls on every
+    column equally often, to within ``tol`` of all tokens. Each sweep sets one offset at a time so that its column
+    wins exactly 1/E of the tokens against the others as they stand."""
+    n, E = logits.shape
+    r = r.clone()
+    for _ in range(sweeps):
+        share = torch.bincount((logits + r).argmax(-1), minlength=E) / n
+        if (share - 1 / E).abs().max() <= tol:
+            break
+        for e in range(E):
+            others = (logits + r).index_fill(1, torch.tensor([e]), -torch.inf).max(-1).values
+            r[e] = (others - logits[:, e]).quantile(1 / E)
+    return r - r.mean()
+
+
+def balance_penalty(route: torch.Tensor) -> torch.Tensor:
+    """KL from the batch's share of tokens per block to equal shares, averaged over heads. route: ``last_route``,
+    (..., n_heads, experts). The value uses the shares of the hard choice; the gradient is the softmax's."""
+    share = route.flatten(0, -3).mean(0)
+    return (share * (share.clamp_min(1e-4) * share.shape[-1]).log()).sum(-1).mean()
 
 
 def firing_rate_st(pre: torch.Tensor) -> torch.Tensor:
@@ -376,6 +518,11 @@ def init_split_sign_ica(qn: HeadNeurons, kn: HeadNeurons, q_weight: torch.Tensor
     g stays 1). The sum over bases is then exact at zero bias. With m = 1 no factor is
     applied and nothing changes.
 
+    Experts (modules made with ``experts=E``): block e must stand on its own, because it is the only one that acts on
+    its tokens. So each block gets its own basis (or n_neurons / E / (2 * head_dim) of them, each weighted by one over
+    that number), fitted like the bases b above; blocks of fewer than 2 * head_dim neurons keep the highest-variance
+    axes of their own basis. The routers are then set by ``HeadNeurons.init_router`` from the native vectors.
+
     Factored encoder (``FactoredHeadNeurons``, pre = U (P x) + b): per head, let Pn be
     the native projection rows (head_dim x d_model) and M the head-space encoder (rows
     of U_ica for a key head, rows of A^T for a query head, restricted to the kept axes
@@ -407,6 +554,14 @@ def init_split_sign_ica(qn: HeadNeurons, kn: HeadNeurons, q_weight: torch.Tensor
     assert N <= 2 * hd or N % (2 * hd) == 0, "n_neurons above 2 * head_dim must be a multiple of 2 * head_dim"
     n_bases = max(1, N // (2 * hd))
     m = min(N // 2, hd)  # axes per basis
+    share = n_bases  # bases that act on the same token, each weighted by one over their number
+    if kn.experts:
+        block = N // kn.experts
+        assert qn.experts == kn.experts, "query and key modules need the same number of experts"
+        assert block % 2 == 0 and (block <= 2 * hd or block % (2 * hd) == 0), \
+            "each expert needs an even number of neurons, at most 2 * head_dim or a multiple of it"
+        share, m = max(1, block // (2 * hd)), min(block // 2, hd)
+        n_bases = kn.experts * share
     x64 = x_calib.cpu().double()
     q_weight, k_weight = q_weight.cpu().double(), k_weight.cpu().double()
     info = {"n_bases": n_bases, "basis_similarity": {}, "rotated_fallback": {}}
@@ -435,13 +590,13 @@ def init_split_sign_ica(qn: HeadNeurons, kn: HeadNeurons, q_weight: torch.Tensor
                 mod.P[h].copy_((V.T @ Pn).to(mod.P))
                 M = M @ V
             M = M * norm
-            if n_bases > 1:
-                M = M / n_bases
+            if share > 1:
+                M = M / share
             mod.U[h, rows].copy_(torch.cat([M, -M]).to(mod.U))
         else:
             enc = (M @ Pn) * norm
-            if n_bases > 1:
-                enc = enc / n_bases
+            if share > 1:
+                enc = enc / share
             mod.W[h, rows].copy_(torch.cat([enc, -enc]).to(mod.W))
         mod.D[h, rows].copy_(torch.cat([dec, -dec]).to(mod.D))
         mod.g[h].fill_(1.0)
@@ -460,12 +615,12 @@ def init_split_sign_ica(qn: HeadNeurons, kn: HeadNeurons, q_weight: torch.Tensor
         keys = (x64 @ Pk.T).numpy()
         U = fit(keys, "logcosh", seed + j)
         A = torch.linalg.inv(U)
-        if m < hd:
-            u = torch.from_numpy(keys) @ U.T
-            score = A.pow(2).sum(0) * u.var(0)
-            keep = torch.from_numpy(np.sort(np.argsort(-score.numpy(), kind="stable")[:m]))
-        else:
-            keep = torch.arange(hd)
+        def kept_axes(U, A):
+            if m < hd:
+                u = torch.from_numpy(keys) @ U.T
+                score = A.pow(2).sum(0) * u.var(0)
+                return torch.from_numpy(np.sort(np.argsort(-score.numpy(), kind="stable")[:m]))
+            return torch.arange(hd)
         bases = [(U, A)]
         if n_bases > 1:
             kc = torch.from_numpy(keys)
@@ -486,11 +641,15 @@ def init_split_sign_ica(qn: HeadNeurons, kn: HeadNeurons, q_weight: torch.Tensor
                 info["rotated_fallback"].setdefault(b, []).append(j)
             bases.append((Ub, torch.linalg.inv(Ub)))
         for b, (Ub, Ab) in enumerate(bases):
+            keep = kept_axes(Ub, Ab)
             write(kn, j, Ub[keep], Ab.T[keep], Pk, b)
             for i in range(j * group, (j + 1) * group):
                 Pq = q_weight[i * hd:(i + 1) * hd]
                 write(qn, i, Ab.T[keep], Ub[keep], Pq, b)
 
+    if kn.experts:
+        for mod, weight in ((qn, q_weight), (kn, k_weight)):
+            mod.init_router(x_calib, weight, seed)
     if rate is not None:
         for mod in (qn, kn):
             mod.calibrate(x_calib, rate)
@@ -524,6 +683,11 @@ class CapController:
     can raise a neuron's firing by moving u's mean faster than an integral step at a low gain takes it back, and the
     rate then sits above the cap for as long as the encoder keeps moving (tests/test_cap_control.py).
 
+    With ``experts`` the rate is still over ALL tokens (a neuron outside its token's block has pre 0, so it counts as
+    silent), while an unpinned neuron's spread and mean are taken over the tokens routed to its block, the only ones on
+    which its u is seen. The slope is then the flat one: at E = 4 and a 1.75% cap the true slope, share x
+    phi(Phi^-1(E x cap)), is about 0.86 of it, so each step is slightly larger than intended.
+
     The controller holds no checkpoint state: the controlled bias is just the bias. The jump activation is refused,
     because a jump neuron with a negative threshold fires wherever u > 0 whatever its bias.
     """
@@ -549,7 +713,16 @@ class CapController:
         if self.mod.pin:
             b.sub_((self.gain * (rate - self.cap) / self.slope).to(b.dtype))
             return rate
-        sd, mean = tokens.float().std(0, unbiased=False), tokens.float().mean(0) - b  # spread and mean of u
+        if getattr(self.mod, "experts", None):  # --experts: spread and mean of u over the tokens routed to the block
+            route = self.mod.last_route.detach()
+            route = (route[:, 1:] if route.dim() == 4 else route).reshape(-1, *route.shape[-2:])
+            w = route.repeat_interleave(self.mod.n_neurons // self.mod.experts, dim=-1).float()
+            n = w.sum(0).clamp_min(1)
+            u = (tokens.float() - b) * w                                # a routed token's u; 0 elsewhere
+            mean = u.sum(0) / n
+            sd = (((tokens.float() - b - mean) * w).square().sum(0) / n).sqrt()
+        else:
+            sd, mean = tokens.float().std(0, unbiased=False), tokens.float().mean(0) - b  # spread and mean of u
         if self.spread is None:
             self.spread, self.mean = sd, mean
         beta = (b + self.mean) / self.spread.clamp_min(1e-6)  # the bias in units of spread, from the mean of u

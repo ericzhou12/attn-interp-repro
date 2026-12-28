@@ -70,7 +70,7 @@ Checked on the real Qwen3-1.7B weights (Apple MPS, float32), all logged in `docs
   worse than the full design. The same reader with the projection trained does not train properly
   (0.492 / 0.0187, with dead key neurons). See `docs/REPORT.md`, "Cutting the cost".
 
-Checked only on tiny randomly initialised Qwen3 and Qwen3.5 models (403 tests, `bash scripts/check.sh`;
+Checked only on tiny randomly initialised Qwen3 and Qwen3.5 models (477 tests, `bash scripts/check.sh`;
 toy, they say nothing about real models):
 
 - The hand-written attention forward pass matches the library's output.
@@ -152,6 +152,17 @@ tokens on average. Unpinned biases are held in units of each neuron's running sp
 the fixed-sparsity idea of TopK and BatchTopK sparse autoencoders (the threshold comes from the data, not a penalty),
 applied per neuron instead of per token. Checkpoints are unchanged. It does not combine with `--act jump`.
 `finetune_e2e.py --train all` still uses the penalty.
+
+`--experts E` (off by default; suffix `_exp{E}`) makes the layer a mixture of experts. This is not new: it is the
+idea of Switch sparse autoencoders, where a router picks one of several expert dictionaries per input (there slightly
+worse than one flat dictionary of the same size, and cheaper to run). Each head's neurons are split into E equal blocks
+and a router per head (`R x + r0`) sends each token to one block; only that block can fire. The router starts from
+k-means on the head's own native vectors with equal token shares, is trained straight-through from its softmax, and a
+term weighted by `--w-balance` (default 10, from a toy check) keeps the shares equal. With 1024 neurons and E = 4 each
+block is one full ICA basis, so the zero-bias init is exact. `--rate-cap` is still a share of all tokens, so 1024
+neurons, E = 4 at 1.75% fire as many per token as 256 at 7%; compare runs by the measured `neurons_active_per_token`.
+Only the full encoder with ReLU is supported, and not with `--enc-hidden`; with `--cap-mode control` the controller holds each neuron's rate over all tokens. `firing_rates.py`, `reader_health.py`, `compress_posthoc.py` and
+`reading_path.py --full` refuse such checkpoints.
 
 `finetune_e2e.py RUN_DIR --cache DIR --out OUT_DIR` continues a finished run with an end-to-end loss: the KL between
 the original model's next-token distribution and the patched model's, with the gradient going back through the frozen

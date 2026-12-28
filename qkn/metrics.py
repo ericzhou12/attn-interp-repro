@@ -17,6 +17,8 @@ def evaluate(model, layer: int, qn, kn, ids: torch.Tensor, batch: int = 2, skip:
     akl, nkl, out_err, n_tok = 0.0, 0.0, 0.0, 0
     q_act = torch.zeros(qn.n_heads, qn.n_neurons)
     k_act = torch.zeros(kn.n_heads, kn.n_neurons)
+    routed = [m for m in (qn, kn) if getattr(m, "experts", None)]  # --experts: token shares per head and block
+    shares = [torch.zeros(m.n_heads, m.experts) for m in routed]
     for chunk in ids.split(batch):
         chunk = chunk.to(dev)
         h, pos = block_inputs(model, layer, chunk)
@@ -26,6 +28,8 @@ def evaluate(model, layer: int, qn, kn, ids: torch.Tensor, batch: int = 2, skip:
         out_err += (F.mse_loss(out_s.float(), out_n.float()) / out_n.float().var()).item() * chunk.numel()
         q_act += (qn.last_pre > 0).float().mean(dim=(0, 1)).cpu() * chunk.numel()
         k_act += (kn.last_pre > 0).float().mean(dim=(0, 1)).cpu() * chunk.numel()
+        for m, sh in zip(routed, shares):
+            sh += m.last_route.detach().float().mean(dim=(0, 1)).cpu() * chunk.numel()
         if next_token:
             ln = F.log_softmax(model(input_ids=chunk).logits.float(), -1)
             with swapped(attn, qn, kn):
@@ -48,6 +52,10 @@ def evaluate(model, layer: int, qn, kn, ids: torch.Tensor, batch: int = 2, skip:
     }
     if next_token:
         res["kl_next_token"] = nkl / n_tok
+    for m, sh in zip(routed, shares):
+        side, sh = "q" if m is qn else "k", sh / n_tok
+        res[f"{side}_block_share"] = sh.mean(0).tolist()   # averaged over heads
+        res[f"{side}_block_share_min"] = sh.min().item()   # of any one head's block
     return res
 
 

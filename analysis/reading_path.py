@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from qkn.attn import attn_forward, block_inputs, get_attn, pattern_kl, query_weight  # noqa: E402
 from qkn.cache import ActCache  # noqa: E402
-from qkn.neurons import refuse_hidden  # noqa: E402
+from qkn.neurons import refuse_experts, refuse_hidden  # noqa: E402
 
 SKIP = 32
 
@@ -75,10 +75,11 @@ def main() -> None:
     ap.add_argument("--threads", type=int, default=6)
     ap.add_argument("--out", default=str(ROOT / "runs" / "reading_path.json"))
     a = ap.parse_args()
-    if a.full:  # before any work: W x is not the whole read of a neuron with a hidden encoder layer
+    if a.full:  # before any work: W x is not the whole read of a neuron with a hidden encoder layer or routed blocks
         full = Path(a.full)
-        refuse_hidden(torch.load(full / "ckpt_last.pt" if full.is_dir() else full, map_location="cpu",
-                                 weights_only=False), "reading_path.py")
+        ck = torch.load(full / "ckpt_last.pt" if full.is_dir() else full, map_location="cpu", weights_only=False)
+        refuse_hidden(ck, "reading_path.py")
+        refuse_experts(ck, "reading_path.py --full")
     torch.set_num_threads(a.threads)
     cache = ActCache(a.cache)
     name, layer = cache.meta["model"], cache.meta["layer"]
@@ -121,7 +122,6 @@ def main() -> None:
         print(f"{tag}{k:12s} {100 * size / (H * hd * d):27.1f}% {both:8.4f} {q_only:13.4f} {k_only:10.4f}")
     if a.full:
         path = Path(a.full)
-        ck = torch.load(path / "ckpt_last.pt" if path.is_dir() else path, map_location="cpu", weights_only=False)
         xc = x - x.mean(0)                           # a neuron's bias takes care of the mean
         Sc = xc.T @ xc / len(xc)
         res["full_run"] = str(a.full).replace(str(Path.home()), "~")

@@ -22,7 +22,8 @@ from qkn.attn import (attn_forward, block_inputs, full_attention_layers, get_att
 from qkn.cache import ActCache
 from qkn.data import batches, heldout_and_train
 from qkn.metrics import evaluate
-from qkn.neurons import CAP_GAIN, CapController, init_split_sign_ica, make_neurons, n_params, rate_cap_penalty
+from qkn.neurons import (CAP_GAIN, CapController, balance_penalty, init_split_sign_ica, make_neurons, n_params,
+                         rate_cap_penalty)
 from qkn.optim import ADJUST_LR_FNS, make_optimizer
 
 
@@ -57,7 +58,8 @@ def load_model(name: str, dtype):
 
 def build(model, layer: int, neurons_per_head: int | None, enc_rank: int | None = None,
           freeze_proj: bool = False, pin: str = "none", act: str = "relu", jump_eps: float | None = None,
-          out_bias: bool = False, enc_hidden: int | None = None, cap_mode: str = "penalty"):
+          out_bias: bool = False, enc_hidden: int | None = None, cap_mode: str = "penalty",
+          experts: int | None = None):
     """The layer's attention module and fresh (uninitialised) query and key neuron modules.
 
     neurons_per_head: default 2 x head_dim; either even and at most 2 x head_dim, or a multiple
@@ -70,6 +72,7 @@ def build(model, layer: int, neurons_per_head: int | None, enc_rank: int | None 
     enc_hidden: width of a hidden encoder layer per side (None: none); full encoder and relu only.
     cap_mode: how the rate cap is enforced in training ("penalty" or "control"); the modules are the same, but
         "control" does not support the jump activation.
+    experts: split each head's neurons into this many blocks, one of which a trained router picks per token.
     """
     if cap_mode not in ("penalty", "control"):
         raise ValueError(f"cap_mode must be penalty or control, got {cap_mode}")
@@ -84,25 +87,26 @@ def build(model, layer: int, neurons_per_head: int | None, enc_rank: int | None 
     if enc_rank is not None and not 0 < enc_rank <= hd:
         raise ValueError(f"enc_rank must be in 1..head_dim = {hd}, got {enc_rank} (larger ranks are not supported)")
     qn = make_neurons(d, n_query_heads(attn), hd, n, enc_rank, freeze_proj, pin == "qk", act, jump_eps,
-                      out_bias, enc_hidden)
+                      out_bias, enc_hidden, experts)
     kn = make_neurons(d, attn.k_proj.out_features // hd, hd, n, enc_rank, freeze_proj, pin in ("k", "qk"),
-                       act, jump_eps, out_bias, enc_hidden)
+                       act, jump_eps, out_bias, enc_hidden, experts)
     return attn, qn, kn
 
 
 def build_from_args(model, cfg):
     """build() from a checkpoint's saved args (a dict or Namespace). Fields that older
-    checkpoints lack (enc_rank, freeze_proj, act, out_bias, enc_hidden, cap_mode) take their defaults. ``pin`` is ignored on purpose: it
+    checkpoints lack (enc_rank, freeze_proj, act, out_bias, enc_hidden, cap_mode, experts) take their defaults. ``pin`` is ignored on purpose: it
     says how a run was trained, and checkpoints hold the folded, plain form of a pinned module."""
     get = cfg.get if isinstance(cfg, dict) else lambda k, d=None: getattr(cfg, k, d)
     return build(model, get("layer"), get("neurons_per_head"), get("enc_rank"), bool(get("freeze_proj", False)),
                  act=get("act") or "relu", jump_eps=get("jump_eps"), out_bias=bool(get("out_bias", False)),
-                 enc_hidden=get("enc_hidden"), cap_mode=get("cap_mode") or "penalty")
+                 enc_hidden=get("enc_hidden"), cap_mode=get("cap_mode") or "penalty", experts=get("experts"))
 
 
 def variant_suffix(neurons_per_head: int | None, enc_rank: int | None, freeze_proj: bool, head_dim: int,
                    pin: str = "none", act: str = "relu", jump_eps: float | None = None, opt: str = "adamw",
-                   out_bias: bool = False, enc_hidden: int | None = None, cap_mode: str = "penalty") -> str:
+                   out_bias: bool = False, enc_hidden: int | None = None, cap_mode: str = "penalty",
+                   experts: int | None = None) -> str:
     """'' for the default variant, else e.g. '_n192_r128_frozenP' or '_pink_jump_muon'."""
     s = ""
     if neurons_per_head and neurons_per_head != 2 * head_dim:
@@ -123,6 +127,8 @@ def variant_suffix(neurons_per_head: int | None, enc_rank: int | None, freeze_pr
         s += f"_ench{enc_hidden}"
     if cap_mode == "control":
         s += "_capctl"
+    if experts:
+        s += f"_exp{experts}"
     return s
 
 
@@ -133,7 +139,15 @@ def describe_variant(qn) -> str:
     return f"{qn.n_neurons} neurons/head" + (f" ({bases} split-sign bases)" if bases > 1 else "") + f", {enc}" + (
         f", jump activation (window {qn.jump_eps:g} spreads)" if qn.act == "jump" else "") + (
         ", trained output offset" if qn.out_bias else "") + (
-        f", hidden encoder layer of {qn.enc_hidden}" if getattr(qn, "enc_hidden", None) else "")
+        f", hidden encoder layer of {qn.enc_hidden}" if getattr(qn, "enc_hidden", None) else "") + (
+        f", {qn.experts} routed blocks of {qn.n_neurons // qn.experts}" if qn.experts else "")
+
+
+def block_shares(mod) -> str:
+    """Share of the (token, head) pairs each block got in the module's last forward pass, averaged over heads, and
+    the smallest share of any one head's block."""
+    share = mod.last_route.detach().flatten(0, -3).mean(0)
+    return " ".join(f"{v:.3f}" for v in share.mean(0).tolist()) + f" (min {share.min().item():.3f})"
 
 
 def param_breakdown(qn, kn) -> dict:
@@ -244,6 +258,12 @@ def main() -> None:
     ap.add_argument("--cap-gain", type=float, default=None,
                     help=f"with --cap-mode control: share of the estimated bias error corrected per step "
                          f"(default {CAP_GAIN:g})")
+    ap.add_argument("--experts", type=int, default=None,
+                    help="split each head's neurons into this many equal blocks; a trained router sends each token to "
+                         "one block and only that block fires (default: off)")
+    ap.add_argument("--w-balance", type=float, default=10.0,
+                    help="with --experts: weight of the term that keeps the blocks' token shares equal (KL from the "
+                         "batch's shares to equal ones); 10 chosen by a toy check, see README")
     args = ap.parse_args()
     if args.freeze_proj and args.enc_rank is None:
         raise SystemExit("--freeze-proj needs --enc-rank")
@@ -256,6 +276,9 @@ def main() -> None:
         raise SystemExit("--cap-gain needs --cap-mode control")
     if args.cap_mode == "control":
         args.cap_gain = CAP_GAIN if args.cap_gain is None else args.cap_gain  # so the run records the value it used
+    if args.experts is not None and (args.enc_rank is not None or args.act != "relu" or args.enc_hidden is not None):
+        raise SystemExit("--experts works with the full encoder and --act relu only, not --enc-rank, --act jump or "
+                         "--enc-hidden")
     cache = ActCache(args.cache) if args.cache else None
     if cache:
         for k in ("model", "layer", "seq_len", "heldout_docs"):
@@ -272,12 +295,13 @@ def main() -> None:
     model.requires_grad_(False)
     try:
         attn, qn, kn = build(model, args.layer, args.neurons_per_head, args.enc_rank, args.freeze_proj,
-                             args.pin, args.act, args.jump_eps, args.out_bias, args.enc_hidden, args.cap_mode)
+                             args.pin, args.act, args.jump_eps, args.out_bias, args.enc_hidden, args.cap_mode,
+                             args.experts)
     except ValueError as err:
         raise SystemExit(str(err))
     suffix = variant_suffix(args.neurons_per_head, args.enc_rank, args.freeze_proj, qn.head_dim,
                             args.pin, args.act, args.jump_eps, args.opt, args.out_bias, args.enc_hidden,
-                            args.cap_mode)
+                            args.cap_mode, args.experts)
     if args.act == "jump":
         args.jump_eps = qn.jump_eps  # so the run records the value it used
     args.variant = suffix.lstrip("_") or "baseline"
@@ -359,6 +383,7 @@ def main() -> None:
     mats = qn.encoder_params() + [qn.D] + kn.encoder_params() + [kn.D]
     others = ([] if control else [qn.b, kn.b]) + [qn.g, kn.g] + [m.c for m in (qn, kn) if m.out_bias]
     others += [p for p in mats if p.ndim == 1]  # the hidden layer's bias v0 (--enc-hidden) goes with the biases
+    others += qn.router_params() + kn.router_params()  # --experts: the routers
     opt = make_optimizer(args.opt, [p for p in mats if p.ndim > 1], others,
                          args.lr, args.lr_mat, args.fix_norm, args.muon_adjust_lr)
     next_eval = args.eval_every
@@ -377,6 +402,9 @@ def main() -> None:
         else:
             l_rate = rate_cap_penalty(qn.last_pre, args.rate_cap) + rate_cap_penalty(kn.last_pre, args.rate_cap)
             loss = l_attn + args.w_out * l_out + args.w_rate * l_rate
+        if args.experts:
+            l_bal = balance_penalty(qn.last_route) + balance_penalty(kn.last_route)
+            loss = loss + args.w_balance * l_bal
         f = lr_factor(step, total)
         for gp in opt.param_groups:
             gp["lr"] = gp["base_lr"] * f
@@ -393,6 +421,10 @@ def main() -> None:
                   + ("  batch rate mean/max Q {:.4f}/{:.4f} K {:.4f}/{:.4f}".format(
                       *(v for r in batch_rates for v in (r.mean().item(), r.max().item()))) if control else ""),
                   flush=True)
+            if args.experts:
+                print(f"  balance {l_bal.item():.5f}  block shares Q {block_shares(qn)}  K {block_shares(kn)}  firing "
+                      f"per head per token Q {(qn.last_pre > 0).float().sum(-1).mean().item():.2f} "
+                      f"K {(kn.last_pre > 0).float().sum(-1).mean().item():.2f}", flush=True)
         if seen >= next_eval or step == total - 1:
             next_eval += args.eval_every
             ev = evaluate(model, args.layer, qn.folded(), kn.folded(), held)

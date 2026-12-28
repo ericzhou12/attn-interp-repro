@@ -127,12 +127,13 @@ def trainable(mod, which: str) -> list[nn.Parameter]:
 
     dec: the output side only (D, g, and c if there is one); the encoder and the biases are frozen, so which
          neurons fire on which tokens cannot change.
-    all: every parameter that trains in train.py (a frozen shared projection P stays frozen)."""
+    all: every parameter that trains in train.py (a frozen shared projection P stays frozen), the router of
+         ``--experts`` included (without train.py's balance term)."""
     if which not in ("dec", "all"):
         raise ValueError(f"--train must be dec or all, got {which}")
     out = [mod.D, mod.g] + ([mod.c] if mod.out_bias else [])
     if which == "all":
-        out = mod.encoder_params() + [mod.b] + out
+        out = mod.encoder_params() + [mod.b] + out + mod.router_params()
     keep = {id(p) for p in out}
     for p in mod.parameters():
         p.requires_grad_(id(p) in keep)

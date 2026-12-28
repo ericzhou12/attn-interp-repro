@@ -40,6 +40,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from qkn.cache import ActCache  # noqa: E402
+from qkn.neurons import refuse_experts  # noqa: E402
 
 SKIP = 32  # positions left out, as in the evaluation
 
@@ -190,6 +191,7 @@ def main() -> None:
     res = []
     for run in a.runs:
         ck = torch.load(Path(run) / a.ckpt, map_location="cpu", weights_only=False)
+        refuse_experts(ck, "firing_rates.py")
         cfg = ck["args"]
         rows, unseen = pick_rows(cache.n_seq, cache.seq_len, cfg, a.seqs * (2 if a.trim else 1))
         rows, check_rows = (rows[0::2], rows[1::2]) if a.trim else (rows, None)  # trim on one half, check on the other
