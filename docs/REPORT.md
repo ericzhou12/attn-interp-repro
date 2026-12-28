@@ -1,6 +1,6 @@
 # Report: query and key neurons on one layer of Qwen3-1.7B
 
-Last updated: 2026-12-28 08:07.
+Last updated: 2026-12-28 08:13.
 
 **Change of goal, 17:15.** The aim is now the lowest KL to the base model at the post's 7% cap, not a
 smaller layer. That work is in "Lowering the KL (the current goal)". The size figures below are relative to one layer's query and key matrices: the full
@@ -1029,6 +1029,13 @@ away, passes its threshold.
 
   This shows what the trained layer leans on, not what a layer trained without that part would reach: the
   matched control, trained with no second pass, gets 0.191, not 0.368.
+- **What a veto looks like in the text** (`analysis/veto_examples.py`; 14 neuron pairs read on each side, so
+  examples, not a count). In the most frequent ones the neuron doing the cancelling is the one for the kind of
+  token at hand, and the cancelled neuron mostly fires on other words: a sentence-end neuron cancels a neuron
+  for " for", " to", " required" at full stops; a neuron for " if", " can", " must" cancels one for " have",
+  " were", " been" at " can" and " may". There the veto removes a firing that belonged to another neuron. A
+  typical neuron is cancelled on 13% of the tokens where its own reading passes the threshold (90th
+  percentile: 35% of them for query neurons, 28% for key neurons).
 
 **Two corrections, both mine.** First I wrote here that the adjustments were mostly negative; that came from
 the 10M screen's matrix (72% / 59% of entries negative, against 53% / 51% in this run). Then I wrote that the

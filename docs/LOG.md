@@ -2875,3 +2875,22 @@ seed 0, 7% cap, 100M token-steps; the best run, every neuron trimmed to the cap)
   `analysis/lateral_matrix.py` `text_stats` now also returns `own_read_firing_per_token`,
   `share_of_own_read_held_back`, `share_of_final_firing_pushed_up` and `share_of_new_with_own_read_above`
   (2 more toy tests).
+- Added at 08:13, raw examples of the veto (`analysis/veto_examples.py`, new; 60 cached sequences per side;
+  `python analysis/veto_examples.py runs/kl_100M/lat_capctl --cache ~/.cache/qkn/Qwen3-1.7B_L12 --ckpt ckpt_trimmed.pt --side query`
+  and `--side key`). It lists the most frequent (cancelled neuron, main sender) pairs and six random ones from
+  further down, with the tokens each neuron fires on and places where the veto happens. I read 14 pairs per side.
+  - What the frequent ones look like: the sender is a neuron for the kind of token at hand, and the cancelled
+    neuron is one that mostly fires on other words. A sentence-end neuron (fires on "." and ".\n") cancels a
+    neuron that fires on " for", " to", " required" at full stops; a neuron for " and" and "," cancels one that
+    fires on " all", " over", " just" at commas; a neuron for " if", " can", " must", " would" cancels one that
+    fires on " have", " were", " been" at " can" and " may". So in these cases the veto removes a firing on a
+    token that belongs to another neuron, which makes the cancelled neuron more selective, not less.
+  - The random ones are weaker entries (-0.08 to -0.33) between neurons whose readings are less alike (cosine
+    0.0 to 0.4, against 0.3 to 0.75 for most of the frequent ones), and are harder to put a name to.
+  - One sender is rarely the whole veto: the main sender is typically 10% to 60% of what was taken away.
+  - Per neuron, the share of the times its own read passes the threshold on which it is cancelled: median 13% on
+    both sides, 90th percentile 35% / 28%, largest 74% / 75%; 1% of neurons are cancelled more often than they
+    fire. The frequent pairs come from that heavily cancelled tail, so they are not typical neurons.
+  - What this cannot show: these are examples read by eye, picked by frequency, on text the run trained on; the
+    "fires on" lists are each neuron's strongest firing per sequence, a rough guide. 3 toy tests in
+    `tests/test_veto_examples.py`.
