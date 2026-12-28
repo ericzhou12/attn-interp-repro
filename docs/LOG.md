@@ -2566,3 +2566,46 @@ The runs' own entries are above (`runs/kl_r4/ench1024_capctl`, `runs/kl_r4/ench4
 - Code: `analysis/firing_rates.py --trim` used to refuse checkpoints with a hidden encoder layer. The bias is
   added after the whole read, so lowering it works the same way; the refusal is gone and a test covers it
   (556 tests pass).
+
+### 2026-12-28: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/kl_r5/lat --pin qk --lr 1.2e-3 --lateral`
+- variant: pinqk_lat (256 neurons/head, full encoder W, two passes with lateral weights S); neuron params 237.6% of native Q+K (14951424 stored, 14951424 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.008009, kl_attn_pattern 0.2229, attn_output_nmse 0.1224, q_neurons_active_per_token 16.69, k_neurons_active_per_token 16.34, q_dead_fraction 0, k_dead_fraction 0.0004883
+- results: `runs/kl_r5/lat/results.json`
+
+### 2026-12-28: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/kl_r5/ench1024_lat --pin qk --lr 1.2e-3 --enc-hidden 1024 --lateral`
+- variant: pinqk_ench1024_lat (256 neurons/head, full encoder W, hidden encoder layer of 1024, two passes with lateral weights S); neuron params 404.3% of native Q+K (25439232 stored, 25439232 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.008115, kl_attn_pattern 0.2171, attn_output_nmse 0.1206, q_neurons_active_per_token 16.57, k_neurons_active_per_token 15.82, q_dead_fraction 0, k_dead_fraction 0.004883
+- results: `runs/kl_r5/ench1024_lat/results.json`
+
+### 2026-12-28: reading of the second-pass screens: the best single change so far (03:45)
+
+The runs' own entries are above (`runs/kl_r5/lat`, `runs/kl_r5/ench1024_lat`). 10M token-steps, seed 0,
+`--pin qk --lr 1.2e-3`, 7% cap. Attention-pattern KL / next-token KL.
+
+| Run | Result | Firing Q / K | Size | Against the baseline |
+|---|---|---|---|---|
+| baseline | 0.2419 / 0.00876 | 16.8 / 16.4 | 213% | |
+| **second pass (`--lateral`)** | **0.2229 / 0.00801** | 16.7 / 16.3 | 238% | **-7.9% / -8.6%** |
+| hidden layer 1,024 | 0.2255 / 0.00849 | 16.6 / 15.8 | 379% | -6.8% / -3.1% |
+| second pass + hidden layer | 0.2171 / 0.00811 | 16.6 / 15.8 | 404% | -10.3% / -7.4% |
+
+- **The second pass is a gain at equal firing**, as large as the hidden layer's on attention-pattern KL and much
+  larger on next-token KL, for 25% more parameters instead of 167% more. It fires the same number of neurons as the
+  baseline (16.5 against 16.6), so nothing here comes from the firing count. No dead neurons.
+- **What the matrix learned is mostly inhibition**, as the sparse-coding picture says it should: 72% of the
+  query side's off-diagonal entries are negative (58% on the key side), and the mean entry is negative. Typical
+  size is small (99th percentile of absolute value 0.12; strongest inhibition -0.26 queries, -0.39 keys). So a
+  neuron that fires in the first pass mostly talks others out of firing.
+- **The two encoder changes overlap.** Together they are 2.6% better on attention-pattern KL than the second
+  pass alone (about 3.5% at equal firing, since the pair fires slightly fewer) and 1.2% worse on next-token KL,
+  at 1.7 times the size. Both act on the same bottleneck, the choice of which neurons fire.
+- What this cannot show yet: the size of the gain over 100M token-steps; whether the neurons read as well (the
+  second pass makes a neuron's firing depend on its neighbours' first guesses, through a dense matrix).
+- Next: `runs/kl_r5/lat_capctl` (second pass with the cap controller, 10M) as a check that the two work together,
+  then a 100M run of that design.
