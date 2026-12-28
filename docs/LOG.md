@@ -2069,3 +2069,38 @@ entry).
   151 and 610 pairs for 80% in the plain run, 398 and 681 in the standardised one, and the largest single pair
   carries less (0.27 to 0.19, 0.10 to 0.13 of a centred score near 7 to 8).
 - Not done: reading the standardised run's neurons themselves (`analysis/export_explorer.py` on its checkpoint).
+
+### 2026-12-27: a first look at the standardised run's neurons (23:05)
+
+- commands: `python analysis/export_explorer.py runs/kl_100M/pin_qk --cache ~/.cache/qkn/Qwen3-1.7B_L12 --device cpu --out FILE`
+  (CPU, 107 s; FILE outside the repo, like `docs/explainer/explorer.json`, which is the plain seed 0 run's), then
+  `python analysis/explorer_stats.py docs/explainer/explorer.json FILE --out runs/explorer_stats_kl_100M.json` (new
+  script, reads the two exports only).
+- model and data: Qwen/Qwen3-1.7B layer 12; both exports scan the same first 1.00M cached tokens for neuron
+  examples and sample the same 19,968 attention cells on the held-out documents. The export's own KL check gives
+  0.1956 for the standardised run.
+
+| | plain | standardised |
+|---|---|---|
+| neuron cards (neurons in the top pairs of the sampled scores) | 1,229 | 1,187 |
+| share of a neuron's 200 strongest firings on its most common token, median | 7.0% | 7.0% |
+| the same, quartiles | 3.5% / 16.0% | 3.5% / 15.0% |
+| cards where that share is above one half | 3.5% | 4.8% |
+| share of a score's positive credit on its 40 largest pairs, median | 69% | 59% |
+| pairs for 90% of a score's positive credit, median over heads | 89 | 127 |
+
+- Seven cards drawn at random from each export were read (strongest firings with their context). Both sets hold
+  the same mix: a few one-pattern neurons (" the" after "throughout", possessive pronouns, "is / are / was",
+  footnote digits) and more that fire on loosely related nouns or on punctuation with no obvious rule.
+- Reading: by a token-level measure the individual neurons are as specific as before; what changes is that a
+  score is spread over more pairs (the same finding as the pair metrics above, measured another way). What this
+  cannot show: whether the neurons mean anything a person would name. The measure sees tokens, not meanings, and
+  seven cards per run is a glance, not a study.
+
+### 2026-12-27: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/kl_r3/pin_qk_lr1.2e-3 --pin qk --lr 1.2e-3`
+- variant: pinqk (256 neurons/head, full encoder W); neuron params 212.6% of native Q+K (13378560 stored, 13378560 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.00876, kl_attn_pattern 0.2419, attn_output_nmse 0.1344, q_neurons_active_per_token 16.84, k_neurons_active_per_token 16.4, q_dead_fraction 0, k_dead_fraction 0
+- results: `runs/kl_r3/pin_qk_lr1.2e-3/results.json`
