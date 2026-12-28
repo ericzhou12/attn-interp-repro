@@ -2,7 +2,7 @@
 import numpy as np
 import torch
 
-from analysis.firing_rates import batch_noise, fires, pick_rows, rates, spread, summary
+from analysis.firing_rates import batch_noise, fires, pick_rows, rates, spread, summary, trimmed_bias
 
 
 class FakeCache:
@@ -87,3 +87,25 @@ def test_batch_noise_goes_away_when_batches_differ_only_by_shift_and_scale_toy()
     assert out["batches"] == 4
     assert out["as_saved"]["sd_median"] > 0.05
     assert out["restandardised"]["sd_median"] < 1e-6
+
+
+def test_trimmed_bias_cuts_only_the_neurons_over_the_cap_back_to_it_toy():
+    g = torch.Generator().manual_seed(2)
+    h = torch.randn(4, 50, 3, generator=g).numpy().astype(np.float32)
+    cache = FakeCache(h)
+    state = {"W": torch.eye(3)[None], "b": torch.tensor([[0.0, -1.0, -3.0]])}   # rates near 50%, 16% and 0%
+    rate, n = rates(state, cache, [0, 1, 2, 3], skip=0)
+    b = trimmed_bias(state, cache, [0, 1, 2, 3], rate, cap=0.2, skip=0)
+    after, _ = rates({**state, "b": b}, cache, [0, 1, 2, 3], skip=0)
+    assert rate[0, 0] > 0.2 and abs(after[0, 0].item() - 0.2) < 1e-6           # 40 of 200 tokens, exactly
+    assert torch.equal(b[0, 1:], state["b"][0, 1:])                            # neurons under the cap keep their bias
+    assert b[0, 0] < state["b"][0, 0]
+
+
+def test_trimmed_bias_refuses_jump_and_factored_checkpoints_toy():
+    import pytest
+    rate = torch.ones(1, 1)
+    for state in ({"W": torch.ones(1, 1, 1), "b": torch.zeros(1, 1), "u_shift": torch.zeros(1, 1)},
+                  {"U": torch.ones(1, 1, 1), "P": torch.ones(1, 1, 1), "b": torch.zeros(1, 1)}):
+        with pytest.raises(SystemExit):
+            trimmed_bias(state, FakeCache(np.zeros((1, 2, 1), dtype=np.float32)), [0], rate, cap=0.5, skip=0)

@@ -1885,3 +1885,20 @@ No model run. Code for the lead in the entry above. Off by default; with it off 
   not scale with the size of the parameter, so it may move little).
 - What a run with it can and cannot show: it is a changed design (one always-on vector per head, outside the
   firing cap), so its numbers are not a reproduction of the post's row and must be labelled.
+
+### 2026-12-27: trimming pinned neurons back to the cap costs 0.2% (21:10)
+
+`analysis/firing_rates.py --trim NAME` (new) lowers the bias of every neuron over the cap until it fires on
+exactly 7% of the counted tokens, and writes the result as a checkpoint.
+
+- commands: `python analysis/firing_rates.py runs/kl_r2/pin_qk --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seqs 200 --trim ckpt_trimmed.pt`,
+  then `python analysis/constant_part.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --runs runs/kl_r2/pin_qk:ckpt_trimmed.pt --docs 24`
+  for the attention-pattern KL (CPU).
+- model and data: Qwen/Qwen3-1.7B layer 12, the 10M `--pin qk` run; trimmed on 200 cached sequences it never
+  trained on, counted again on 200 others, KL on the 24 held-out documents.
+- numbers: 701 query neurons and 172 key neurons trimmed. Attention-pattern KL **0.2673 as trained, 0.2678
+  trimmed**. Firing per token on the other sequences 16.74 / 16.01 (16.97 / 16.20 before). On those other
+  sequences 6.3% of query neurons and 1.8% of key neurons are still over 7% (largest 7.98%), because a rate
+  measured on 200 sequences is only known to a few tenths of a point.
+- Reading: the pinned design's gain does not come from neurons sitting above the cap. Next-token KL of the trimmed
+  checkpoint is not measured yet (it needs the whole model; to be done on the GPU for the 100M checkpoint).

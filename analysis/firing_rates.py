@@ -20,6 +20,11 @@ one neuron's rate over batches of --batch sequences) and how far under the cap t
 units, for the neurons as saved and again with each neuron's input re-standardised on every batch, which
 is what --pin does during training.
 
+--trim NAME writes RUN_DIR/NAME, a copy of the checkpoint in which every neuron that fires above the cap
+has its bias lowered until it fires on exactly the cap's share of the counted tokens, so that the 7% rule
+holds for each neuron and not only on average. The rates are then counted again on other sequences. The
+trimmed checkpoint is evaluated like any other (for example with analysis/seen_vs_unseen.py --ckpt NAME).
+
 Needs the cache and the checkpoint only, not the model, so it runs on the CPU while the GPU trains.
 """
 from __future__ import annotations
@@ -79,6 +84,25 @@ def rates(state: dict, cache, rows, skip: int = SKIP, chunk: int = 4) -> tuple[t
         count += fires(state, x).sum(0)
         n += len(x)
     return (count / n).float(), n
+
+
+@torch.no_grad()
+def trimmed_bias(state: dict, cache, rows, rate: torch.Tensor, cap: float, skip: int = SKIP, chunk: int = 4) -> torch.Tensor:
+    """The bias with every neuron whose ``rate`` is over ``cap`` lowered so that it fires on at most ``cap`` of
+    the tokens at positions >= skip of the given sequences. Full-reader relu neurons only."""
+    if "W" not in state or "u_shift" in state:
+        raise SystemExit("--trim supports full-reader relu checkpoints only")
+    W, b = state["W"].float(), state["b"].float().clone()
+    over = (rate > cap).nonzero()                               # (k, 2): head, neuron
+    if len(over) == 0:
+        return b
+    rows_w = W[over[:, 0], over[:, 1]]                          # (k, d_model)
+    u = torch.cat([cache.read(rows[i:i + chunk])[:, skip:].float().flatten(0, 1) @ rows_w.T
+                   for i in range(0, len(rows), chunk)])        # (tokens, k)
+    allowed = int(cap * len(u))                                 # tokens the neuron may fire on
+    cut = u.kthvalue(len(u) - allowed, dim=0).values            # fires where u > cut: exactly `allowed` tokens
+    b[over[:, 0], over[:, 1]] = torch.minimum(b[over[:, 0], over[:, 1]], -cut)
+    return b
 
 
 def spread(per_batch: torch.Tensor, cap: float) -> dict:
@@ -143,6 +167,8 @@ def main() -> None:
     ap.add_argument("--ckpt", default="ckpt_last.pt")
     ap.add_argument("--batch-noise", action="store_true", help="also report how each neuron's rate moves between batches")
     ap.add_argument("--batch", type=int, default=8, help="sequences per batch for --batch-noise")
+    ap.add_argument("--trim", default=None, metavar="NAME",
+                    help="write RUN_DIR/NAME with every neuron over the cap cut back to it (e.g. ckpt_trimmed.pt)")
     ap.add_argument("--out", default=None)
     a = ap.parse_args()
     cache = ActCache(a.cache)
@@ -150,7 +176,8 @@ def main() -> None:
     for run in a.runs:
         ck = torch.load(Path(run) / a.ckpt, map_location="cpu", weights_only=False)
         cfg = ck["args"]
-        rows, unseen = pick_rows(cache.n_seq, cache.seq_len, cfg, a.seqs)
+        rows, unseen = pick_rows(cache.n_seq, cache.seq_len, cfg, a.seqs * (2 if a.trim else 1))
+        rows, check_rows = (rows[0::2], rows[1::2]) if a.trim else (rows, None)  # trim on one half, check on the other
         cap = cfg["rate_cap"]
         entry = {"run": run, "ckpt": a.ckpt, "rate_cap": cap, "sequences": len(rows), "unseen": unseen}
         print(f"{run}: cap {100 * cap:g}%, {len(rows)} cached sequences the run "
@@ -173,6 +200,17 @@ def main() -> None:
                     print(f"     {label}: one neuron's rate moves by {100 * v['sd_median']:.2f} points (sd, median neuron) "
                           f"between batches of {a.batch}; the neurons sit {v['room_under_cap_in_sd_median']:.2f} sd under "
                           f"the cap; {100 * v['share_of_neuron_batches_over_cap']:.1f}% of (neuron, batch) are over it")
+        if a.trim:
+            for side in ("qn", "kn"):
+                rate, _ = rates(ck[side], cache, rows)
+                ck[side]["b"] = trimmed_bias(ck[side], cache, rows, rate, cap).to(ck[side]["b"].dtype)
+                after, _ = rates(ck[side], cache, check_rows)
+                t = entry[side]["trimmed_on_other_sequences"] = summary(after, cap)
+                print(f"  {side[0].upper()} trimmed ({int((rate > cap).sum())} neurons), counted on {len(check_rows)} other "
+                      f"sequences: {t['neurons_firing_per_token']:.2f} firing per token, max {100 * t['rate_max']:.2f}%, "
+                      f"over the cap {100 * t['share_over_cap']:.1f}% of neurons, over 1.1x {100 * t['share_over_1.1x_cap']:.1f}%")
+            torch.save(ck, Path(run) / a.trim)
+            entry["trimmed_ckpt"] = a.trim
         res.append(entry)
     if a.out:
         Path(a.out).write_text(json.dumps(res, indent=2))
