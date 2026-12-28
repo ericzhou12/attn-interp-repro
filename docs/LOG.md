@@ -2199,3 +2199,26 @@ too flat or too sharp, one number per head (a scale on the scores) would fix it.
 - after: kl_next_token 0.006812, kl_attn_pattern 0.1959, attn_output_nmse 0.1071, q_neurons_active_per_token 16.88, k_neurons_active_per_token 16.68, q_dead_fraction 0, k_dead_fraction 0
 - speed: 691 training tokens/s on mps
 - results: `runs/e2e/smoke_dec/results.json`
+
+### 2026-12-28: a hidden layer in the neurons' encoder (`--enc-hidden`), built, not yet run on the GPU (00:15)
+
+No GPU run. First of the larger changes to be finished.
+
+- What it does: each side gets one hidden layer shared by its heads, and every neuron a second read from it:
+  `u = W x + W2 gelu(V x + v0)`, with `W2` starting at zero, so a new module is identical to the plain design and
+  the ICA start, bias calibration and standardising carry over. Everything after `u` is unchanged, so a query or
+  key vector is still a sparse sum of fixed directions and a score still splits into neuron pairs. What changes is
+  the input side: when a neuron fires is no longer one linear read of the residual stream.
+- Why: a one-step linear encoder is known to choose a worse set of active units than a more expressive one (the
+  "amortisation gap" in sparse-autoencoder work). This is that fix, not a new idea.
+- Who wrote it: an Opus 5.6 agent was stopped by safeguards before reading anything; an Opus 5.5 agent (own
+  worktree, CPU and toy models) wrote it with 49 tests. Reviewed and applied by the main session; 379 tests pass
+  and the default-path fingerprint tests are untouched.
+- Size of the real design: 212.6% of the original query and key weights without it, 379.3% at H = 1024, 546.0% at
+  H = 2048 (computed from the config, no weights loaded).
+- Refused with `--enc-rank`, `--act jump` and `--fix-norm` (the last would hold `W2` at zero). `analysis/firing_rates.py`
+  was made to include the hidden read; `reader_health.py`, `compress_posthoc.py` and `reading_path.py --full`
+  refuse such checkpoints.
+- What a run with it can and cannot show: it is a changed design with 1.8 times the parameters at H = 1024 and a
+  less readable input side. The comparison that counts is against `--pin qk --lr 1.2e-3` (0.2419 / 0.00876) at
+  equal firing per token.
