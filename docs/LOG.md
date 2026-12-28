@@ -1867,3 +1867,21 @@ The constant added is the average of (original vector minus neuron vector) over 
   run with it is a changed design and has to be labelled so.
 - Next: an off-by-default `--out-bias` option (in progress, an Opus 5.6 agent in its own worktree), then 10M
   screens with and without it.
+
+### 2026-12-27: `--out-bias`, a trained constant vector per head (21:10)
+
+No model run. Code for the lead in the entry above. Off by default; with it off a run is bit-for-bit unchanged
+(the fingerprint test in `tests/test_pin_jump.py` passes untouched). 295 tests pass.
+
+- What it does: `out = sum_a z_a (g * D_a) + c`, with `c` of shape (heads, 128) per side. After the biases are
+  calibrated, `c` is set to the average over the calibration tokens of the original vector minus the neurons'
+  output, then trained with the biases and gains (AdamW at `--lr`, no weight decay). Run folders get `_obias`.
+- Written by an Opus 5.6 agent in its own worktree (CPU and toy models only, 75 new tests in
+  `tests/test_out_bias.py`), reviewed and applied by the main session. It was not stopped.
+- `analysis/pair_metrics.py`, `export_explorer.py` and `compress_posthoc.py` split an attention score into neuron
+  pairs, which no longer adds up when there is a constant, so they refuse such checkpoints with a one-line error.
+- Not yet run on the real model or on MPS. Things to check on the first real run: that the starting KL matches the
+  1.77 measured by `analysis/constant_part.py`, and how far `c` moves from its starting value (AdamW's step does
+  not scale with the size of the parameter, so it may move little).
+- What a run with it can and cannot show: it is a changed design (one always-on vector per head, outside the
+  firing cap), so its numbers are not a reproduction of the post's row and must be labelled.
