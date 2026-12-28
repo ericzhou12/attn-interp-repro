@@ -1,6 +1,6 @@
 # Report: query and key neurons on one layer of Qwen3-1.7B
 
-Last updated: 2026-12-28 00:05.
+Last updated: 2026-12-28 00:30.
 
 **Change of goal, 17:15.** The aim is now the lowest KL to the base model at the post's 7% cap, not a
 smaller layer. That work is in "Lowering the KL (the current goal)". The size figures below are relative to one layer's query and key matrices: the full
@@ -112,7 +112,7 @@ Every number below is from the real Qwen3-1.7B weights unless it is marked toy.
 | Standardised design at 100M token-steps | **Done: 0.196 / 0.0068**, 23% better than the baseline on both numbers and at the post's attention-pattern KL (0.200 / 0.0062). Unchanged when every neuron is trimmed to the cap (0.196 / 0.0068) |
 | Does the standardised design memorise the cached text | **Done.** A little more than the baseline: 4.8% / 17% better on training text than on held-out text, against 2.8% / 10% |
 | Seven screens on top of the standardised design (10M each) | **Done.** Twice the learning rate is 9.5% / 8.6% better at equal firing (0.242 / 0.0088), and batch 2 with it 12% / 12% (0.237 / 0.0085). Half the rate is 15% worse. Muon +3%, output weight and the constant vector no help |
-| Larger changes (wider layer, end-to-end fine-tune, hidden-layer encoder, router over neuron blocks, cap controller) | Started 2026-12-28 00:00. First two are on the GPU; the other three are being written |
+| Larger changes (wider layer, end-to-end fine-tune, hidden-layer encoder, router over neuron blocks, cap controller) | In progress since 2026-12-28 00:00. A layer twice as wide is no better at equal firing; three ideas were ruled out by measurement without training; the rest are built or being built. Table in "Lowering the KL", part 6 |
 | A per-head sharpness correction | **Done, no gain.** The best scale is exactly 1.0 for every head |
 | End-to-end fine-tuning stage (`finetune_e2e.py`) | Built and tested on toy models and one real CPU step. No GPU run yet |
 | Which heads the standardised run improves | **Done.** All 16, by 20% to 29% |
@@ -951,6 +951,21 @@ one block of neurons (a mixture of experts); a controller that holds each neuron
 five exist in the sparse-autoencoder literature in some form; none has been tried on these neurons. Kept
 for idle GPU time: a 100M run of the post's keys-only version as a matched control, and a run on a cache
 twice the size to test the repeated-text guess.
+
+Results so far (10M token-steps each, against 0.242 / 0.0088 with 16.6 neurons firing per token; ideas
+tested without training are marked):
+
+| Change | Result | Reading |
+|---|---|---|
+| 512 neurons per head at half the cap | 0.258 / 0.0092, 15.5 firing | About 3% worse at equal firing. More neurons do not help at a fixed number firing; the 1,024-neuron screen is dropped |
+| Per-head sharpness correction (no training) | best scale is 1.00 for all 16 heads | No gain to be had. Dropped |
+| A dedicated first-token score (no training) | 8% of the KL is the first-token-against-rest split | Could gain 8% at most. Dropped |
+| A few always-on dense directions per head (no training, no neurons) | 32 directions per side: 0.32; 64: 0.13 | One sparse neuron is worth two or more dense directions, so a dense-plus-sparse hybrid is unlikely to pay. Not built |
+| End-to-end fine-tune, output side only | running | |
+| Hidden layer in the encoder (`--enc-hidden 1024`) | queued | Built, 380% of the original size |
+| Cap controller (`--cap-mode control`) | queued | Built |
+| Router over neuron blocks (`--experts`) | being written | |
+| More of the firing allowance to queries, less to keys | being written | Cutting queries costs twice what cutting keys costs at equal rank |
 Built on 2026-12-27: `finetune_e2e.py`, a fine-tuning stage that trains on the model's final output
 directly (end-to-end, known from sparse-autoencoder work). It targets next-token KL itself and needs the
 whole model in the loop, so it is slow (about 700 tokens per second here, against 16,700 for ordinary
