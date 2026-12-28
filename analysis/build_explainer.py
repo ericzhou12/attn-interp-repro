@@ -182,8 +182,18 @@ def closer(manifest: dict) -> dict:
                                       "new": lm[side]["text"]["share_of_final_firing_new"],
                                       "new_activation": lm[side]["text"].get("share_of_final_activation_new"),
                                       "under_threshold": (lm[side]["text"].get("recruited_under_threshold") or {}).get("median"),
-                                      "senders_for_half": lm[side]["text"]["senders_for_half_median"]}
+                                      "senders_for_half": lm[side]["text"]["senders_for_half_median"],
+                                      # against the neuron's own read at the final threshold
+                                      "own_read_firing": lm[side]["text"].get("own_read_firing_per_token"),
+                                      "held_back": lm[side]["text"].get("share_of_own_read_held_back"),
+                                      "pushed_up": lm[side]["text"].get("share_of_final_firing_pushed_up")}
                                for side in ("query", "key")}
+        if (ROOT / bt.get("ablation", "-")).exists():             # analysis/lateral_ablation.py: parts switched off
+            ab = json.loads((ROOT / bt["ablation"]).read_text())
+            best["ablation"] = {"heldout_docs": ab["heldout_docs"],
+                                "variants": [{"variant": v["variant"], "kl_attn_pattern": v["kl_attn_pattern"],
+                                              "firing": (v["q_firing_per_token"] + v["k_firing_per_token"]) / 2}
+                                             for v in ab["variants"]]}
         if (ROOT / bt.get("control", "-")).exists():              # the matched control, also trimmed to the cap
             cv = json.loads((ROOT / bt["control"]).read_text())
             best["control"] = {"run": cv["run"], "unseen": {k: cv["unseen"][k] for k in keys},

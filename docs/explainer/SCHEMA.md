@@ -236,9 +236,15 @@ under `kl_firing`, `kl_trimmed`, `kl_seen`, `kl_pairs`, `kl_cards` and `kl_best`
                  "first_guess_firing": 14.1,    // neurons per token in the first pass
                  "silenced": 0.03, "new": 0.23, // of the first guess; of the final firing
                  "new_activation": 0.08,        // share of the final activation carried by the new firings
-                 "under_threshold": 0.10,       // how far under its threshold a recruited neuron's own read was (median, in spreads)
-                 "senders_for_half": 41 },      // neurons that carry half of what a neuron receives
+                 "under_threshold": 0.10,       // how far under the first guess's threshold such a neuron's first value was (median, in spreads)
+                 "senders_for_half": 41,        // neurons that carry half of what a neuron receives
+                 "own_read_firing": 21.2,       // neurons per token that would fire on their own read at the final threshold
+                 "held_back": 0.19,             // of those: silent in the end, cancelled by other neurons
+                 "pushed_up": 0.03 },           // of the final firing: fires only with the other neurons' push
       "key": { } },
+    "ablation": {                   // analysis/lateral_ablation.py: the trained layer with parts of the second pass off
+      "heldout_docs": 24,
+      "variants": [ { "variant": "as trained", "kl_attn_pattern": 0.157, "firing": 17.8 } ] },   // also "no silencing", ...
     "control": {                    // the `control` run of kl_full, trimmed to the cap the same way (optional)
       "run": "runs/...", "unseen": { "kl_attn_pattern": 0.191, "kl_next_token": 0.0066 },
       "seen": [ { "kl_attn_pattern": 0.176, "kl_next_token": 0.0050 } ] }

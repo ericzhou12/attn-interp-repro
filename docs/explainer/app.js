@@ -875,14 +875,16 @@
     if (B) {
       const bu = B.unseen, ec = ctl ? (B.control && B.control.run === ctl.path ? B.control.unseen : last(ctl.evals)) : null;   // the control, trimmed if that was measured
       const two = (a, b) => (a === b ? a + ' on both numbers' : a + ' and ' + b);
+      const abl = (name) => ((B.ablation && B.ablation.variants) || []).find((v) => v.variant === name);   // the trained layer with part of the second pass off
       $('#cl-best').textContent = 'The best run so far changes the design further. Its neurons fire in two passes. Each makes a first guess from its own reading of the word, as before. '
         + 'Then every neuron\u2019s input is shifted by a learned amount for each other neuron of its head that fired, and the neurons fire again; only this second firing is used. '
         + 'This is one step of learned iterative sparse coding, a method from 2010. '
         + (B.lateral ? 'The learned shifts follow that method\u2019s pattern: a neuron is pushed down when a neuron with a similar reading fires, and pushed up when one with an opposite reading fires. '
-          + 'On text the second pass recruits more than it silences. The first guess fires ' + sig((B.lateral.query.first_guess_firing + B.lateral.key.first_guess_firing) / 2, 2) + ' neurons per word; the second pass silences '
-          + pct((B.lateral.query.silenced + B.lateral.key.silenced) / 2, 0) + ' of them and adds others, so that ' + pct((B.lateral.query.new + B.lateral.key.new) / 2, 0) + ' of the final firing was not in the first guess. '
-          + (B.lateral.query.new_activation ? 'The added firings are near misses made good: the neuron\u2019s own reading was just under its threshold (by about a tenth of its spread), and together they carry '
-            + pct((B.lateral.query.new_activation + B.lateral.key.new_activation) / 2, 0) + ' of the final activation. ' : '') : '')
+          + (B.lateral.query.held_back != null ? 'On text it works mostly as a veto. On their own reading ' + sig((B.lateral.query.own_read_firing + B.lateral.key.own_read_firing) / 2, 2)
+            + ' neurons per word would fire; the other neurons cancel ' + pct((B.lateral.query.held_back + B.lateral.key.held_back) / 2, 0) + ' of them. Only '
+            + pct((B.lateral.query.pushed_up + B.lateral.key.pushed_up) / 2, 0) + ' of the final firing needs a push from other neurons, so a neuron still fires where its own reading passes its threshold. '
+            + (abl('no silencing') && abl('as trained') ? 'The run depends on the cancelling: with it switched off in the trained layer, attention-pattern KL rises from '
+              + klf(abl('as trained').kl_attn_pattern) + ' to ' + klf(abl('no silencing').kl_attn_pattern) + '. ' : '') : '') : '')
         + 'A controller also holds each neuron\u2019s firing rate at the cap during training, and the learning rate is doubled. '
         + 'With every neuron trimmed back to the ' + pct(cap, 0) + ' cap afterwards, the run ends at ' + klf(bu.kl_attn_pattern) + ' and ' + klf(bu.kl_next_token) + ' nats. That is lower than standardising alone by '
         + two(lower(bu.kl_attn_pattern, stdT.kl_attn_pattern), lower(bu.kl_next_token, stdT.kl_next_token)) + ', and lower than the plain method by '

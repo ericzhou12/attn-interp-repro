@@ -480,6 +480,7 @@
     "firing": "runs/firing_rates_kl_100M_lat_capctl.json",
     "cards": "runs/explorer_stats_kl_100M_lat_capctl.json",
     "lateral": "runs/lateral_matrix_kl_100M_lat_capctl.json",
+    "ablation": "runs/lateral_ablation_kl_100M_lat_capctl.json",
     "control": "runs/kl_100M/pin_qk_lr1.2e-3/trimmed_eval.json"
   },
   "kl_seen": [
