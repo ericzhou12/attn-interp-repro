@@ -5,15 +5,17 @@ A bias-free ``nn.Linear(d_model, n_heads * head_dim)`` is replaced by, per head,
     z = ReLU(W x + b)            # n_neurons activations
     out = sum_a z_a * (g * D_a)  # D_a unit-norm write direction, g a per-head gain
 
-There is no decoder bias and no linear skip path, so every query or key vector is a
-sum of the write directions of the neurons that fired.
+By default there is no decoder bias, and there is never a linear skip path, so every query
+or key vector is a sum of the write directions of the neurons that fired.
 
-Two optional training features, both off by default:
+Three optional training features, all off by default:
 
 pin    each neuron's ``W x`` is standardised (mean 0, variance 1 over tokens) before its bias.
        ``HeadNeurons.folded`` turns the result into plain neurons, and that is what gets saved.
 jump   the activation is ``z = ReLU(u) * [u > theta]`` with ``u`` the pre-bias value and ``theta = -b``,
        so a neuron that is on passes all of ``u`` instead of ``u - theta``.
+out_bias  a trained constant vector ``c`` per head is added: ``out = sum_a z_a * (g * D_a) + c``. The gain does
+       not scale it. With it on, a query or key vector is no longer a sum over neurons alone.
 """
 from __future__ import annotations
 
@@ -59,7 +61,8 @@ class HeadNeurons(nn.Module):
 
     def __init__(self, d_model: int, n_heads: int, head_dim: int, n_neurons: int,
                  gain_min: float = 0.8, gain_max: float = 2.5, enc_rank: int | None = None,
-                 freeze_proj: bool = False, pin: bool = False, act: str = "relu", jump_eps: float | None = None):
+                 freeze_proj: bool = False, pin: bool = False, act: str = "relu", jump_eps: float | None = None,
+                 out_bias: bool = False):
         super().__init__()
         if act not in ("relu", "jump"):
             raise ValueError(f"act must be relu or jump, got {act}")
@@ -72,6 +75,9 @@ class HeadNeurons(nn.Module):
         self.b = nn.Parameter(torch.zeros(n_heads, n_neurons))
         self.D = nn.Parameter(torch.randn(n_heads, n_neurons, head_dim))
         self.g = nn.Parameter(torch.ones(n_heads, head_dim))
+        self.out_bias = out_bias
+        if out_bias:
+            self.c = nn.Parameter(torch.zeros(n_heads, head_dim))
         self.last_pre: torch.Tensor | None = None  # (..., n_heads, n_neurons), kept for the rate penalty
         self.pin, self.act = pin, act
         if pin:  # running statistics of W x, used in eval mode
@@ -148,6 +154,8 @@ class HeadNeurons(nn.Module):
             z = F.relu(pre)
         self.last_pre = pre
         out = torch.einsum("...hn,hnk->...hk", z, self.directions())
+        if self.out_bias:
+            out = out + self.c
         return out.flatten(-2).to(x.dtype)
 
     @torch.no_grad()
@@ -173,6 +181,25 @@ class HeadNeurons(nn.Module):
         self.train(was_training)
 
     @torch.no_grad()
+    def set_offset(self, x: torch.Tensor, weight: torch.Tensor) -> None:
+        """Set the output offset c to the per-head mean, over the calibration tokens x (n_tokens, d_model), of the
+        native vector minus this module's own eval-mode output without c. weight: the native projection rows of
+        this side, (n_heads * head_dim, d_model). Call it after ``calibrate``: the output depends on the biases."""
+        if not self.out_bias:
+            raise ValueError("set_offset needs a module made with out_bias=True")
+        was_training, last_pre = self.training, self.last_pre
+        self.eval()
+        self.c.zero_()
+        weight = weight.to(self.b)
+        total = torch.zeros(self.n_heads * self.head_dim, dtype=torch.float64)  # on the CPU: MPS has no float64
+        for chunk in x.split(4096):
+            chunk = chunk.to(self.b)
+            total += (F.linear(chunk, weight) - self(chunk)).mean(0).cpu().double() * len(chunk)
+        self.c.copy_((total / len(x)).to(self.c.dtype).view_as(self.c))
+        self.last_pre = last_pre
+        self.train(was_training)
+
+    @torch.no_grad()
     def folded(self) -> "HeadNeurons":
         """The same eval-mode function without pinning: a new plain module, or this one if it is not pinned.
 
@@ -182,7 +209,8 @@ class HeadNeurons(nn.Module):
             return self
         with torch.device("meta"):  # no random numbers drawn
             new = type(self)(self.d_model, self.n_heads, self.head_dim, self.n_neurons, self.gain_min, self.gain_max,
-                             self.enc_rank, self.freeze_proj, act=self.act, jump_eps=getattr(self, "jump_eps", None))
+                             self.enc_rank, self.freeze_proj, act=self.act, jump_eps=getattr(self, "jump_eps", None),
+                             out_bias=self.out_bias)
         new = new.to(self.b.dtype).to_empty(device=self.b.device)
         std = (self.pin_var + PIN_EPS).sqrt()
         state = {k: v for k, v in self.state_dict().items() if not k.startswith("pin_")}
@@ -228,15 +256,21 @@ class FactoredHeadNeurons(HeadNeurons):
 
 def make_neurons(d_model: int, n_heads: int, head_dim: int, n_neurons: int, enc_rank: int | None = None,
                  freeze_proj: bool = False, pin: bool = False, act: str = "relu",
-                 jump_eps: float | None = None) -> HeadNeurons:
+                 jump_eps: float | None = None, out_bias: bool = False) -> HeadNeurons:
     """HeadNeurons, or FactoredHeadNeurons when ``enc_rank`` is given."""
-    extra = dict(pin=pin, act=act, jump_eps=jump_eps)
+    extra = dict(pin=pin, act=act, jump_eps=jump_eps, out_bias=out_bias)
     if enc_rank is None:
         if freeze_proj:
             raise ValueError("freeze_proj needs a factored encoder (enc_rank)")
         return HeadNeurons(d_model, n_heads, head_dim, n_neurons, **extra)
     return FactoredHeadNeurons(d_model, n_heads, head_dim, n_neurons, enc_rank=enc_rank, freeze_proj=freeze_proj,
                                **extra)
+
+
+def refuse_offset(ckpt: dict, script: str) -> None:
+    """Stop a script that writes the output as a sum over neurons alone if a checkpoint has an output offset."""
+    if any("c" in ckpt[side] for side in ("qn", "kn")):
+        raise SystemExit(f"{script} does not support checkpoints with an output offset (train.py --out-bias)")
 
 
 def firing_rate_st(pre: torch.Tensor) -> torch.Tensor:

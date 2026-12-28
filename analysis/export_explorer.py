@@ -36,6 +36,7 @@ from qkn.attn import block_inputs, pattern_kl  # noqa: E402
 from qkn.cache import ActCache  # noqa: E402
 from qkn.credits import attention_without, check_credits, neuron_state, pair_credits  # noqa: E402
 from qkn.data import batches, heldout_and_train  # noqa: E402
+from qkn.neurons import refuse_offset  # noqa: E402
 from train import build_from_args, load_model, pick_device  # noqa: E402
 
 SKIP = 32  # query positions left out of the held-out averages, as in evaluate()
@@ -420,6 +421,7 @@ def main() -> None:
     t0, run = time.time(), Path(args.run)
 
     ck = torch.load(run / "ckpt_last.pt", map_location="cpu")
+    refuse_offset(ck, "export_explorer.py")
     cfg = argparse.Namespace(**ck["args"])
     last = json.loads((run / "results.json").read_text())["evals"][-1]
     cache = open_cache(args.cache, cfg) if args.cache else None

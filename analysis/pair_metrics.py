@@ -44,6 +44,7 @@ sys.path.insert(0, str(ROOT))
 from qkn.attn import attn_forward, block_inputs, get_attn, pattern_kl  # noqa: E402
 from qkn.cache import ActCache  # noqa: E402
 from qkn.credits import check_credits, neuron_state, normed_parts, rope  # noqa: E402
+from qkn.neurons import refuse_offset  # noqa: E402
 from train import build_from_args, tilde  # noqa: E402
 
 SKIP, MIN_ATTN = 32, 0.3   # the post's cuts for a strong link
@@ -252,6 +253,7 @@ def main() -> None:
         t0 = time.time()
         path = Path(arg) if arg.endswith(".pt") else Path(arg) / "ckpt_last.pt"
         ck = torch.load(path, map_location="cpu")
+        refuse_offset(ck, "pair_metrics.py")
         if (ck["args"]["model"], ck["args"]["layer"]) != (name, layer):
             raise SystemExit(f"{tilde(path)} was trained on another model or layer than the cache")
         _, qn, kn = build_from_args(model, ck["args"])

@@ -136,7 +136,7 @@ class NeuronOptimizer:
 
 def make_optimizer(kind: str, mats, others, lr: float, lr_mat: float | None = None, fix_norm: bool = False,
                    adjust_lr_fn: str | None = None) -> NeuronOptimizer:
-    """``mats``: the 3-D weight matrices; ``others``: biases and gains (always AdamW at ``lr``).
+    """``mats``: the 3-D weight matrices; ``others``: biases, gains and any output offsets (always AdamW at ``lr``).
 
     ``kind="adamw"`` builds exactly the single two-group AdamW train.py has always used.
     ``kind="muon"`` puts ``mats`` on HeadMuon (weight decay 0) and ``others`` on that AdamW's second group.

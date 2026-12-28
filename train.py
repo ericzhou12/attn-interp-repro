@@ -56,7 +56,8 @@ def load_model(name: str, dtype):
 
 
 def build(model, layer: int, neurons_per_head: int | None, enc_rank: int | None = None,
-          freeze_proj: bool = False, pin: str = "none", act: str = "relu", jump_eps: float | None = None):
+          freeze_proj: bool = False, pin: str = "none", act: str = "relu", jump_eps: float | None = None,
+          out_bias: bool = False):
     """The layer's attention module and fresh (uninitialised) query and key neuron modules.
 
     neurons_per_head: default 2 x head_dim; either even and at most 2 x head_dim, or a multiple
@@ -65,6 +66,7 @@ def build(model, layer: int, neurons_per_head: int | None, enc_rank: int | None 
     freeze_proj: keep P at its initial value (factored encoder only).
     pin: sides whose pre-activations are standardised during training ("none", "k" or "qk").
     act, jump_eps: activation function, and the jump's gradient window (None: the default in qkn/neurons.py).
+    out_bias: add a trained constant vector per head to the output.
     """
     attn = get_attn(model, layer)
     d, hd = attn.k_proj.in_features, attn.head_dim
@@ -74,23 +76,25 @@ def build(model, layer: int, neurons_per_head: int | None, enc_rank: int | None 
                          f"{2 * hd} (one split-sign basis each), got {n}")
     if enc_rank is not None and not 0 < enc_rank <= hd:
         raise ValueError(f"enc_rank must be in 1..head_dim = {hd}, got {enc_rank} (larger ranks are not supported)")
-    qn = make_neurons(d, n_query_heads(attn), hd, n, enc_rank, freeze_proj, pin == "qk", act, jump_eps)
+    qn = make_neurons(d, n_query_heads(attn), hd, n, enc_rank, freeze_proj, pin == "qk", act, jump_eps,
+                      out_bias)
     kn = make_neurons(d, attn.k_proj.out_features // hd, hd, n, enc_rank, freeze_proj, pin in ("k", "qk"),
-                       act, jump_eps)
+                       act, jump_eps, out_bias)
     return attn, qn, kn
 
 
 def build_from_args(model, cfg):
     """build() from a checkpoint's saved args (a dict or Namespace). Fields that older
-    checkpoints lack (enc_rank, freeze_proj, act) take their defaults. ``pin`` is ignored on purpose: it says
-    how a run was trained, and checkpoints hold the folded, plain form of a pinned module."""
+    checkpoints lack (enc_rank, freeze_proj, act, out_bias) take their defaults. ``pin`` is ignored on purpose: it
+    says how a run was trained, and checkpoints hold the folded, plain form of a pinned module."""
     get = cfg.get if isinstance(cfg, dict) else lambda k, d=None: getattr(cfg, k, d)
     return build(model, get("layer"), get("neurons_per_head"), get("enc_rank"), bool(get("freeze_proj", False)),
-                 act=get("act") or "relu", jump_eps=get("jump_eps"))
+                 act=get("act") or "relu", jump_eps=get("jump_eps"), out_bias=bool(get("out_bias", False)))
 
 
 def variant_suffix(neurons_per_head: int | None, enc_rank: int | None, freeze_proj: bool, head_dim: int,
-                   pin: str = "none", act: str = "relu", jump_eps: float | None = None, opt: str = "adamw") -> str:
+                   pin: str = "none", act: str = "relu", jump_eps: float | None = None, opt: str = "adamw",
+                   out_bias: bool = False) -> str:
     """'' for the default variant, else e.g. '_n192_r128_frozenP' or '_pink_jump_muon'."""
     s = ""
     if neurons_per_head and neurons_per_head != 2 * head_dim:
@@ -105,6 +109,8 @@ def variant_suffix(neurons_per_head: int | None, enc_rank: int | None, freeze_pr
         s += f"_{act}" + ("" if jump_eps is None else f"_eps{jump_eps:g}")
     if opt != "adamw":
         s += f"_{opt}"
+    if out_bias:
+        s += "_obias"
     return s
 
 
@@ -113,7 +119,8 @@ def describe_variant(qn) -> str:
         f"factored encoder U P, rank {qn.enc_rank}" + (", P frozen" if qn.freeze_proj else ""))
     bases = qn.n_neurons // (2 * qn.head_dim)
     return f"{qn.n_neurons} neurons/head" + (f" ({bases} split-sign bases)" if bases > 1 else "") + f", {enc}" + (
-        f", jump activation (window {qn.jump_eps:g} spreads)" if qn.act == "jump" else "")
+        f", jump activation (window {qn.jump_eps:g} spreads)" if qn.act == "jump" else "") + (
+        ", trained output offset" if qn.out_bias else "")
 
 
 def param_breakdown(qn, kn) -> dict:
@@ -188,12 +195,14 @@ def main() -> None:
     ap.add_argument("--jump-eps", type=float, default=None,
                     help="with --act jump: width of the threshold's gradient window, in units of each neuron's "
                          "spread at initialisation (default 0.1)")
+    ap.add_argument("--out-bias", action="store_true",
+                    help="add a trained constant vector to each head's output, started at the mean the neurons miss")
     ap.add_argument("--tokens", type=float, default=100e6, help="training tokens")
     ap.add_argument("--seq-len", type=int, default=1024)
     ap.add_argument("--batch", type=int, default=8)
     ap.add_argument("--lr", type=float, default=6e-4, help="chosen by a 5M-token check, see docs/LOG.md")
     ap.add_argument("--opt", default="adamw", choices=["adamw", "muon"],
-                    help="optimizer for the weight matrices (W or U/P, and D); biases and gains always use AdamW")
+                    help="optimizer for the weight matrices (W or U/P, and D); everything else always uses AdamW")
     ap.add_argument("--lr-mat", type=float, default=None, help="learning rate of the weight matrices; default: --lr")
     ap.add_argument("--muon-adjust-lr", default="original", choices=ADJUST_LR_FNS,
                     help="torch.optim.Muon's adjust_lr_fn, applied to each head's matrix shape")
@@ -235,11 +244,11 @@ def main() -> None:
     model.requires_grad_(False)
     try:
         attn, qn, kn = build(model, args.layer, args.neurons_per_head, args.enc_rank, args.freeze_proj,
-                             args.pin, args.act, args.jump_eps)
+                             args.pin, args.act, args.jump_eps, args.out_bias)
     except ValueError as err:
         raise SystemExit(str(err))
     suffix = variant_suffix(args.neurons_per_head, args.enc_rank, args.freeze_proj, qn.head_dim,
-                            args.pin, args.act, args.jump_eps, args.opt)
+                            args.pin, args.act, args.jump_eps, args.opt, args.out_bias)
     if args.act == "jump":
         args.jump_eps = qn.jump_eps  # so the run records the value it used
     args.variant = suffix.lstrip("_") or "baseline"
@@ -300,8 +309,10 @@ def main() -> None:
           f"next-token KL {exact['kl_next_token']:.2e}")
     # evaluations and checkpoints use folded(): the plain form of a pinned module (an unpinned one is its own)
     # now set biases for the target firing rate
-    for mod in (qn, kn):
+    for mod, weight in ((qn, query_weight(attn)), (kn, attn.k_proj.weight)):
         mod.calibrate(calib[:100_000], args.rate_cap)
+        if args.out_bias:
+            mod.set_offset(calib[:100_000], weight)
     del calib
     ev = evaluate(model, args.layer, qn.folded(), kn.folded(), held)
     ev["train_tokens"] = 0
@@ -311,7 +322,8 @@ def main() -> None:
     save_ckpt(qn, kn, args, out / "ckpt_init.pt")
 
     opt = make_optimizer(args.opt, qn.encoder_params() + [qn.D] + kn.encoder_params() + [kn.D],
-                         [qn.b, kn.b, qn.g, kn.g], args.lr, args.lr_mat, args.fix_norm, args.muon_adjust_lr)
+                         [qn.b, kn.b, qn.g, kn.g] + [m.c for m in (qn, kn) if m.out_bias],
+                         args.lr, args.lr_mat, args.fix_norm, args.muon_adjust_lr)
     next_eval = args.eval_every
     t0 = time.time()
     for step in range(total):

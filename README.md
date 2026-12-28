@@ -13,7 +13,7 @@ Qwen3-1.7B**, which fits on one machine.
 
 | Piece | Where | From the post, or my choice |
 |---|---|---|
-| Per-head neurons: `z = ReLU(Wx + b)`, `out = sum_a z_a (g * D_a)`, unit-norm `D`, gain clamped to [0.8, 2.5], no decoder bias, no linear skip | `qkn/neurons.py` | post |
+| Per-head neurons: `z = ReLU(Wx + b)`, `out = sum_a z_a (g * D_a)`, unit-norm `D`, gain clamped to [0.8, 2.5], no decoder bias (`--out-bias` adds one), no linear skip | `qkn/neurons.py` | post |
 | 256 neurons per 128-d head (16 query heads, 8 key heads) | `train.py` | post |
 | Split-sign ICA init: FastICA per key head, each axis becomes a +/- pair of ReLU neurons, queries moved to the same basis | `init_split_sign_ica` | post |
 | Biases set at the 93rd percentile of calibration pre-activations (7% firing) | `train.py` | post |
@@ -67,7 +67,7 @@ Checked on the real Qwen3-1.7B weights (Apple MPS, float32), all logged in `docs
   worse than the full design. The same reader with the projection trained does not train properly
   (0.492 / 0.0187, with dead key neurons). See `docs/REPORT.md`, "Cutting the cost".
 
-Checked only on tiny randomly initialised Qwen3 and Qwen3.5 models (128 tests, `bash scripts/check.sh`;
+Checked only on tiny randomly initialised Qwen3 and Qwen3.5 models (295 tests, `bash scripts/check.sh`;
 toy, they say nothing about real models):
 
 - The hand-written attention forward pass matches the library's output.
@@ -119,6 +119,13 @@ PYTORCH_ENABLE_MPS_FALLBACK=1 caffeinate -i .venv/bin/python train.py --cache ~/
 Each run appends an entry to `docs/LOG.md` and writes `results.json` (metrics at every evaluation) to its folder under `runs/`.
 Use `--rate-cap 0.05` for the post's second row.
 Cheaper variants take `--neurons-per-head 192`, `--enc-rank 128` and `--freeze-proj` (combinable); the default run folder gets a suffix such as `_n192_r128_frozenP`, and `results.json` records `param_budget`, `total_params` and `trainable_params`. Multiples of 256 such as `--neurons-per-head 512 --enc-rank 128` spend the factored savings on more neurons (several ICA bases per head).
+
+`--out-bias` adds one trained constant vector per head to the neurons' output, for queries and for keys (off by default;
+the run folder gets the suffix `_obias`). A large part of each native query and key vector is the same on every token,
+and a neuron held to a 7% firing rate cannot supply a constant. The vector starts as the average, over the calibration
+tokens, of the native vector minus what the neurons give once their biases are set, and is then trained at `--lr` with
+the biases and gains. It is counted in the parameter totals. With it, an attention score is no longer a sum over neuron
+pairs alone, so `pair_metrics.py`, `export_explorer.py` and `compress_posthoc.py` in `analysis/` refuse such checkpoints.
 
 ## Explainer and figures
 
@@ -172,17 +179,21 @@ and needs no model.
 ## Known differences from the post
 
 - **Optimizer.** For the weight matrices the post uses NorMuonH per head (orthogonalised updates, each
-  head's matrix held at its starting norm), with AdamW for biases and gains. This uses AdamW for
-  everything. Both warm up for 2%, hold, and cool down over the last quarter; the post adds an
+  head's matrix held at its starting norm), with AdamW for biases and gains. The runs reported here use
+  AdamW for everything. A plain per-head Muon (`--opt muon`, not the post's variant) and fixed weight sizes
+  (`--fix-norm`) exist as options; in 10M screens Muon was worse than AdamW and fixed sizes made no difference
+  (`docs/LOG.md`). Both schedules warm up for 2%, hold, and cool down over the last quarter; the post adds an
   inverse-square-root decay, this holds flat and cools with a cosine.
 - **Training data.** The post does not name its dataset for this experiment. Default here
   is `HuggingFaceFW/fineweb` (`sample-10BT`), streamed.
 - **Loss weights, learning rate, batch size, straight-through surrogate.** Not stated in
   the post or its appendix. The learning rate (6e-4) was picked from three short runs (see `docs/LOG.md`); the
   other values are first guesses and have not been tuned.
-- **No K-pinning.** In the post's training each key neuron's pre-activation is standardised with running
-  statistics before its bias is applied, which the post says prevents dead key neurons. Not implemented
-  here; dead-neuron fractions are reported instead.
+- **K-pinning.** In the post's training each key neuron's pre-activation is standardised with running
+  statistics before its bias is applied, which the post says prevents dead key neurons. The reproduction runs
+  in the table above were trained without it. It is now an option: `--pin k` standardises the key side as the
+  post describes, and `--pin qk` both sides, which is this repo's extension. In 10M screens `--pin qk` lowered
+  both KLs by about 30% (`docs/LOG.md`); a 100M run is in progress.
 - **Baselines** (QK transcoders, TopK variants, SAEs, MOLT) are not implemented.
 - **Pair metrics.** `analysis/pair_metrics.py` computes the post's pair metrics on centred scores. Median
   cancellation is 1.46 at the 7% cap (post: 1.60) and 1.33 at 5% (post: 1.43). The post's count of pairs for 80%
