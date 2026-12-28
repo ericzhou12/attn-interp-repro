@@ -2278,3 +2278,27 @@ No training; CPU; scratch scripts, not kept in the repo. Qwen/Qwen3-1.7B layer 1
   would do better than this, by an unknown amount.
 - The same table says the query side is the harder one: at equal rank, cutting queries costs about twice what
   cutting keys costs. A lead, untested: give queries more of the firing allowance and keys less.
+
+### 2026-12-28: a controller that holds each neuron at the cap (`--cap-mode control`), built, not yet run on the GPU (00:30)
+
+No GPU run.
+
+- What it does: the rate penalty leaves the loss and the biases leave the optimizer. After every step each bias
+  moves by `--cap-gain` (default 0.02) times the batch's rate error, converted to bias units with the slope of
+  a Gaussian's tail at the cap, so each neuron fires on the cap's share of tokens on average. This is the
+  fixed-sparsity idea of TopK and BatchTopK sparse autoencoders, applied per neuron instead of per token.
+- Why: the penalty acts on a noisy per-batch rate, so neurons sit under the cap (16.8 firing per token of 17.9
+  allowed in the best run). The firing-count line puts the unused allowance at about 3% of KL.
+- Who wrote it: an Opus 5.6 agent was stopped by safeguards before reading anything; an Opus 5.5 agent wrote it
+  with 24 tests. Merged by hand with the encoder option by the main session; 403 tests pass.
+- Toy evidence for the gain (the agent's sweep, toy): from half and from twice the cap, a neuron is within a tenth
+  of the cap after about 100 steps at gain 0.02, with at most 2.5% overshoot; gain 1.0 does not settle.
+- One change from the brief: without `--pin` the plain rule let the rate drift above the cap in a toy run (8% to
+  10% against 7%), because the encoder shifts a neuron's mean signal faster than a small step pulls it back. For
+  unpinned neurons the controller therefore works on the bias measured from the neuron's running mean, in units
+  of its running spread. Under `--pin` it is the plain rule.
+- Known risk, to check on the first real run with `analysis/firing_rates.py`: the controller holds the rate seen
+  in training, where each batch is standardised by its own statistics. The saved neurons use running statistics
+  instead, and in toy runs they fired at 7.5% to 7.8% when training held 7.0% to 7.1%. The same mismatch probably
+  explains part of why the penalty runs have about one neuron in ten slightly over the cap. With the controller
+  about half the neurons could end slightly over it; `--trim` brings them back.
