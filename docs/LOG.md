@@ -2898,3 +2898,25 @@ seed 0, 7% cap, 100M token-steps; the best run, every neuron trimmed to the cap)
   (per word: 21.0 pass alone, 3.8 cancelled, 0.4 pushed over, 17.6 fire) and "The run depends on the cancelling"
   (the ablation rows above beside the matched control, 0.191). The paragraph's "recruits more than it silences"
   sentence was replaced in the earlier commit. Checked in dark mode at 1280 px and 500 px.
+
+### 2026-12-28: the 32M-token cache, and the best design started on it (09:09)
+
+- The cache: `caffeinate -s -i python cache_acts.py --tokens 32e6 --out ~/.cache/qkn/Qwen3-1.7B_L12_32M`, 07:54 to
+  09:04 on the GPU (about 3,970 tokens per second). Qwen/Qwen3-1.7B layer 12, HuggingFaceFW/fineweb sample-10BT,
+  31,250 sequences of 1,024 tokens (32.00M), of which the first 15,625 are a copy of the 16M-token cache.
+- Checked before training on it: the 24 held-out documents are identical to the 16M cache's; the first 15,625
+  rows of token ids are identical, and the activations of rows 0, 7,000 and 15,624 are identical; 11 new rows
+  (5 picked, 6 random) are finite, have no all-zero positions and the same size as old rows (RMS 1.08 to 1.15
+  against 1.08); no new sequence starts like a held-out document; a new row decodes to ordinary web text.
+- Started at 09:15 (a first start at 09:05 was stopped by me after six minutes, before any training step: I had
+  sent the wrapper's output to the log file it writes itself; nothing was kept from it):
+  `bash scripts/train_guarded.sh runs/kl_100M/lat_capctl_32M --cache ~/.cache/qkn/Qwen3-1.7B_L12_32M --seed 0 --lr 1.2e-3 --pin qk --lateral --cap-mode control`.
+  The best design again, 100M token-steps, seed 0, 7% cap; each cached token is now read 3.1 times in place of
+  6.25. To compare with `runs/kl_100M/lat_capctl`: 0.1547 / 0.00539 as trained, 0.1573 / 0.00548 trimmed, and on
+  training text 0.1499 / 0.00425.
+- What the comparison can show: whether reading the same text fewer times lowers held-out KL at equal training
+  length. What it cannot: the two runs are not the same run with more data. The order of sequences and the
+  tokens the starting biases are set on come from a shuffle of the whole cache, so both differ. One seed each.
+- Written down beforehand: if repeated text is costing held-out KL, the held-out numbers should fall and the gap
+  to training text should shrink (it is 4.7% / 22% now). If held-out KL does not move while the gap shrinks, the
+  16M cache was not the limit at this length.
