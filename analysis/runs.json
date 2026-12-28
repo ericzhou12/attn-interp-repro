@@ -413,5 +413,8 @@
       "label": "inputs standardised",
       "path": "runs/seen_vs_unseen_kl_100M_pin_qk.json"
     }
-  ]
+  ],
+  "kl_pairs": {
+    "path": "runs/pair_metrics_kl_100M.json"
+  }
 }

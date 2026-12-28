@@ -972,6 +972,13 @@
         + ' lower than on held-out text; for the plain run those are ' + gapOf(sp, 'kl_attn_pattern') + ' and ' + gapOf(sp, 'kl_next_token') + '.'
         + (std.cache ? ' Training reads the same ' + tokCount(std.cache.unique_tokens) + ' tokens ' + sig(std.cache.epochs, 3) + ' times, so some of what is left of the gap to the post may be that repetition. This is not tested yet.' : ''));
     }
+    const pp = (CL.pairs || []).find((x) => x.run === plain.path), ps = (CL.pairs || []).find((x) => x.run === std.path);
+    if (pp && ps) {
+      items.splice(0, 0, 'What it costs: longer ledgers. More neurons fire under the same cap, so each attention score is a sum over more pairs. On the ' + pp.strong_links.toLocaleString('en-US')
+        + ' strong links of the held-out text, the pairs needed for 80% of a link\u2019s positive credit go from ' + sig(pp.pairs_for_80pct, 3) + ' to ' + sig(ps.pairs_for_80pct, 3)
+        + ' (median), and credits cancel a little more (' + pp.cancellation.toFixed(2) + ' to ' + ps.cancellation.toFixed(2) + ', where 1 means none).'
+        + ' The ledger and the neuron cards on this page are still those of the plain run; nobody has read the standardised run\u2019s neurons yet.');
+    }
     items.push('One seed for every run in this section. Two seeds of the plain method differ by about 1%.');
     open.append(...items.map((t) => el('p', { text: t })));
   })();

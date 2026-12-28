@@ -1,6 +1,6 @@
 # Report: query and key neurons on one layer of Qwen3-1.7B
 
-Last updated: 2026-12-27 22:50.
+Last updated: 2026-12-27 23:00.
 
 **Change of goal, 17:15.** The aim is now the lowest KL to the base model at the post's 7% cap, not a
 smaller layer. That work is in "Lowering the KL (the current goal)". The size figures below are relative to one layer's query and key matrices: the full
@@ -111,10 +111,11 @@ Every number below is from the real Qwen3-1.7B weights unless it is marked toy.
 | Why unstandardised neurons stay under the cap | **Done.** The cap acts on a per-batch rate that moves by 1 point between batches; neurons settle 2 to 3 standard deviations under it |
 | Standardised design at 100M token-steps | **Done: 0.196 / 0.0068**, 23% better than the baseline on both numbers and at the post's attention-pattern KL (0.200 / 0.0062). Unchanged when every neuron is trimmed to the cap (0.196 / 0.0068) |
 | Does the standardised design memorise the cached text | **Done.** A little more than the baseline: 4.8% / 17% better on training text than on held-out text, against 2.8% / 10% |
-| A constant vector per head (`--out-bias`) | Option built; first screens running. It takes the starting KL from 4.69 to 1.77 |
 | Seven screens on top of the standardised design (10M each) | Running since 22:27 |
 | End-to-end fine-tuning stage (`finetune_e2e.py`) | Built and tested on toy models and one real CPU step. No GPU run yet |
 | Which heads the standardised run improves | **Done.** All 16, by 20% to 29% |
+| What the lower KL costs in sparsity | **Done.** 354 pairs behind a strong link against 240 (post: 322); cancellation 1.60 against 1.46 (post: 1.60) |
+| A constant vector per head, 10M screens | **Done.** 10% / 12% better for the plain design, 3% / 2% worse for the standardised one. Not a route to a lower best KL |
 | Cost round 3: 512 neurons on the cheap reader | Taken out of the queue until the cheap reader trains properly over a long run |
 
 ## What the two numbers mean
@@ -878,6 +879,10 @@ Seed 0 throughout, one seed each; two seeds of the baseline differ by about 1%.
   query heads, and the whole spread of per-row KL moves down together (median 0.206 to 0.161, 99th percentile
   0.92 to 0.70). So this is a uniform gain, not a few repaired heads. Whether the neurons are as readable as
   the plain run's has not been looked at.
+- **The price is denser scores** (`analysis/pair_metrics.py`). With more neurons firing, a strong attention
+  link rests on about half again as many neuron pairs: 354 for 80% of its positive credit, against 240 for the
+  plain run (the post reports 322), and the credits cancel a little more (1.60 against 1.46; the post: 1.60).
+  The cap is a ceiling on each neuron, not a fixed sparsity, so a method that fills it is less sparse.
 - **Against the post: level on attention-pattern KL (2% under), 10% above on next-token KL.** The
   baseline was 27% and 42% above. This is not a reproduction of the post's row: the post standardises
   keys only, uses its own optimizer and trains on fresh text; this run standardises both sides, uses
@@ -908,7 +913,14 @@ Seed 0 throughout, one seed each; two seeds of the baseline differ by about 1%.
   makes it much worse (2.16), as expected for neurons trained without one.
 - A constant output vector is standard in sparse autoencoders (the decoder bias). It is not part of
   this method, so a run with it is a changed design: one always-on vector per head, 128 numbers,
-  outside the firing cap. The option is built (`--out-bias`, off by default) and not yet run.
+  outside the firing cap (`--out-bias`, off by default).
+- **Result of the 10M screens: it helps the plain design and not the standardised one.** Plain: 0.342 /
+  0.0124 against 0.379 / 0.0141 (10% / 12% better, same firing count). Standardised: 0.276 / 0.0098 against
+  0.267 / 0.0096 (3% / 2% worse, same firing count). With the constant the rebuilt vectors are much closer to
+  the original ones (cosine 0.74 to 0.77 for queries and 0.93 to 0.94 for keys, against about 0.4), so the
+  same patterns are reached by a more faithful route, but the best KL does not move. The constant barely
+  changes during training (AdamW cannot move a vector of length 22 far in 1,220 steps), so what was tested is
+  close to a fixed constant; a freely trained one is untested.
 
 **5. Next.** Running now (`runs/kl_r3`, seven 10M screens): the constant vector with and without
 standardising, and on the standardised design a higher and a lower learning rate, batch 2, the

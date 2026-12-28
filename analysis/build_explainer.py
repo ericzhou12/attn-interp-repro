@@ -105,9 +105,18 @@ def load_tour(explorer: dict | None) -> dict | None:
 
 def closer(manifest: dict) -> dict:
     """What the "closer" section needs besides run records: per-neuron firing rates of the two full runs
-    (analysis/firing_rates.py), the trimmed checkpoint's evaluation and the seen-against-unseen checks
-    (analysis/seen_vs_unseen.py). Whatever is missing is left out."""
-    res = {"firing": [], "trimmed": None, "seen": []}
+    (analysis/firing_rates.py), the trimmed checkpoint's evaluation, the seen-against-unseen checks
+    (analysis/seen_vs_unseen.py) and the pair metrics (analysis/pair_metrics.py). Whatever is missing is left out."""
+    res = {"firing": [], "trimmed": None, "seen": [], "pairs": []}
+    pm = manifest.get("kl_pairs")                                 # written by analysis/pair_metrics.py
+    if pm and (ROOT / pm["path"]).exists():
+        doc = json.loads((ROOT / pm["path"]).read_text())
+        for ckpt, c in doc["checkpoints"].items():
+            res["pairs"].append({"run": str(Path(ckpt).parent), "strong_links": c["strong_links"],
+                                 "cancellation": c["cancellation"]["median"],
+                                 "pairs_for_80pct": c["pairs_for_80pct"]["per_link"]["median"],
+                                 "active_query": c["active_query_neurons_at_t"]["median"],
+                                 "active_key": c["active_key_neurons_at_s"]["median"]})
     fr = manifest.get("kl_firing")
     if fr and (ROOT / fr["path"]).exists():
         for run in json.loads((ROOT / fr["path"]).read_text()):

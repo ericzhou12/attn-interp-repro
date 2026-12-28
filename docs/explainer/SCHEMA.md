@@ -187,7 +187,7 @@ The page draws one stacked bar per side from `inherited.same_partner`, `inherite
 ## `closer` (optional)
 
 Extra measurements for the same section, read by `analysis/build_explainer.py` from the files named
-under `kl_firing`, `kl_trimmed` and `kl_seen` in `analysis/runs.json`. Whatever is missing is left out.
+under `kl_firing`, `kl_trimmed`, `kl_seen` and `kl_pairs` in `analysis/runs.json`. Whatever is missing is left out.
 
 ```
 "closer": {
@@ -208,6 +208,10 @@ under `kl_firing`, `kl_trimmed` and `kl_seen` in `analysis/runs.json`. Whatever 
     { "label": "plain method", "run": "runs/...", "sequences_per_group": 24,
       "unseen": { "kl_attn_pattern": 0.253, "kl_next_token": 0.0088 },
       "seen": [ { "kl_attn_pattern": 0.237, "kl_next_token": 0.0069 } ] }   // one per training group
+  ],
+  "pairs": [                        // from analysis/pair_metrics.py, medians over the strong links
+    { "run": "runs/...", "strong_links": 31563, "cancellation": 1.46, "pairs_for_80pct": 240,
+      "active_query": 16, "active_key": 23 }
   ]
 }
 ```

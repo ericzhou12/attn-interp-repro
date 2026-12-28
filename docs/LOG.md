@@ -2007,7 +2007,7 @@ next-token KL, the number that says how much the rebuilt layer changes the model
 - numbers: kl_next_token 0.01235, kl_attn_pattern 0.3421, attn_output_nmse 0.1862, q_neurons_active_per_token 12.21, k_neurons_active_per_token 11.67, q_dead_fraction 0, k_dead_fraction 0
 - results: `runs/kl_r3/obias/results.json`
 
-### 2026-12-27: reading of the two constant-vector screens (23:00)
+### 2026-12-27: reading of the two constant-vector screens (22:55)
 
 The `--out-bias` runs of `runs/kl_r3` (entries above), each against the same design without it. 10M token-steps,
 seed 0, 7% cap; attention-pattern KL / next-token KL; firing = mean of query and key neurons per token.
@@ -2039,3 +2039,33 @@ seed 0, 7% cap; attention-pattern KL / next-token KL; firing = mean of query and
   (one always-on vector per head). What this cannot show: whether a constant that is free to move (its own,
   larger learning rate) would do better, and whether the picture changes over a 100M run. Neither is queued; the
   repeated-text test and the end-to-end stage look like larger levers.
+
+### 2026-12-27: what the lower KL costs in pairs per link (23:00)
+
+The post's pair metrics on the standardised 100M run, beside the plain run (same script and links as the 14:07
+entry).
+
+- command: `python analysis/pair_metrics.py runs/Qwen3-1.7B_L12_cap0.07_seed0 runs/kl_100M/pin_qk --cache ~/.cache/qkn/Qwen3-1.7B_L12 --out runs/pair_metrics_kl_100M.json --show 2`
+  (CPU).
+- model and data: Qwen/Qwen3-1.7B layer 12; 31,563 strong links (the original layer puts at least 30% of a head's
+  attention on the key) on the 24 held-out documents. The plain run's numbers reproduce the earlier entry.
+
+| Median over strong links | plain | standardised | the post |
+|---|---|---|---|
+| cancellation (sum of absolute credits / absolute sum) | 1.46 | 1.60 | 1.60 |
+| pairs for 80% of positive credit (this repo's reading) | 240 | 354 | 322 |
+| query neurons firing at the query position | 16 | 20 | |
+| key neurons firing at the key position | 23 | 28 | |
+
+- Reading: the standardised run buys its lower KL partly with denser scores. A strong link rests on about half
+  again as many pairs (354 against 240), and the credits cancel a little more. This follows from more neurons
+  firing under the same cap (16.8 per token against 13.3); it is the same trade the cap runs showed, at a smaller
+  scale. The 7% cap is a ceiling on each neuron, not a fixed sparsity: a method that fills the cap is less sparse
+  than one that sits under it.
+- All three numbers of this run (KL 0.196, cancellation 1.60, pairs 354) sit closer to the post's (0.200, 1.60,
+  322) than the plain run's did (0.253, 1.46, 240). That fits the post's neurons also sitting near the cap. It is
+  not proof: the pair count uses this repo's reading of an undefined term.
+- Two single links printed by `--show` were read in both runs (doc 12 head 2, doc 23 head 15): the same link has
+  151 and 610 pairs for 80% in the plain run, 398 and 681 in the standardised one, and the largest single pair
+  carries less (0.27 to 0.19, 0.10 to 0.13 of a centred score near 7 to 8).
+- Not done: reading the standardised run's neurons themselves (`analysis/export_explorer.py` on its checkpoint).
