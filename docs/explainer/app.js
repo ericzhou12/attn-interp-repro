@@ -873,7 +873,7 @@
     const stdT = CL.trimmed && CL.trimmed.run === std.path ? CL.trimmed : es;   // the standardised run with the cap enforced
     const bestFiring = B && B.firing ? (B.firing.query.trimmed_firing + B.firing.key.trimmed_firing) / 2 : null;
     if (B) {
-      const bu = B.unseen, ec = ctl ? last(ctl.evals) : null;
+      const bu = B.unseen, ec = ctl ? (B.control && B.control.run === ctl.path ? B.control.unseen : last(ctl.evals)) : null;   // the control, trimmed if that was measured
       const two = (a, b) => (a === b ? a + ' on both numbers' : a + ' and ' + b);
       $('#cl-best').textContent = 'The best run so far changes the design further. Its neurons fire in two passes. Each makes a first guess from its own reading of the word, as before. '
         + 'Then every neuron\u2019s input is shifted by a learned amount for each other neuron of its head that fired, and the neurons fire again; only this second firing is used. '
@@ -887,8 +887,9 @@
         + 'With every neuron trimmed back to the ' + pct(cap, 0) + ' cap afterwards, the run ends at ' + klf(bu.kl_attn_pattern) + ' and ' + klf(bu.kl_next_token) + ' nats. That is lower than standardising alone by '
         + two(lower(bu.kl_attn_pattern, stdT.kl_attn_pattern), lower(bu.kl_next_token, stdT.kl_next_token)) + ', and lower than the plain method by '
         + two(lower(bu.kl_attn_pattern, ep.kl_attn_pattern), lower(bu.kl_next_token, ep.kl_next_token)) + '.'
-        + (ec ? ' Doubling the learning rate alone gives ' + klf(ec.kl_attn_pattern) + ' and ' + klf(ec.kl_next_token) + '; the second pass with the controller is lower than that by '
-          + two(lower(bu.kl_attn_pattern, ec.kl_attn_pattern), lower(bu.kl_next_token, ec.kl_next_token)) + '.'
+        + (ec ? ' A matched run shows what the learning rate is worth on its own: doubling it, with nothing else changed, lowers the standardised run by only '
+          + two(lower(ec.kl_attn_pattern, stdT.kl_attn_pattern), lower(ec.kl_next_token, stdT.kl_next_token)) + ', to ' + klf(ec.kl_attn_pattern) + ' and ' + klf(ec.kl_next_token)
+          + '. The second pass with the controller is lower than that by ' + two(lower(bu.kl_attn_pattern, ec.kl_attn_pattern), lower(bu.kl_next_token, ec.kl_next_token)) + '.'
           : ' Three things changed at once, so this run does not show what each is worth at full length; a matched run that changes only the learning rate has not finished.')
         + ' The layer is ' + pct(arch.param_budget, 0) + ' of the original query and key size, against ' + pct(std.param_budget, 0) + ', and its scores are harder to read (see the notes under the figures).';
     } else { const pb = $('#cl-best'); if (pb) pb.remove(); }
@@ -915,7 +916,9 @@
           + ' by the end, as the plain run\u2019s neurons slowly move up towards the cap.' : '')
         + (B ? ' The green run adds the second pass, the cap controller and twice the learning rate. Its line is the run as trained, with most neurons slightly over the cap; with the cap enforced it ends at '
           + klf(B.unseen.kl_attn_pattern) + ' and ' + klf(B.unseen.kl_next_token) + '.' : '')
-        + (ctl ? ' Grey: the standardised run at that learning rate, without the second pass or the controller.' : '')
+        + (ctl ? ' Grey: the standardised run at that learning rate, without the second pass or the controller. Its lead over the orange run narrows from '
+          + lower(ctl.evals.find((x) => x.train_tokens > 0).kl_attn_pattern, firstS.kl_attn_pattern) + ' at the first check to ' + lower(last(ctl.evals).kl_attn_pattern, es.kl_attn_pattern)
+          + ' at the end: a higher learning rate gets there sooner and ends in nearly the same place.' : '')
         + (post ? ' Dashed: the post\u2019s final value, on its own text.' : '') + ' Logarithmic vertical axes.',
       legend: [{ name: 'plain method', color: PLAIN, value: klf(ep.kl_attn_pattern) + ' / ' + klf(ep.kl_next_token) },
         { name: 'inputs standardised', color: STD, value: klf(es.kl_attn_pattern) + ' / ' + klf(es.kl_next_token) }]

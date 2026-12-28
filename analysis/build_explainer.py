@@ -184,6 +184,10 @@ def closer(manifest: dict) -> dict:
                                       "under_threshold": (lm[side]["text"].get("recruited_under_threshold") or {}).get("median"),
                                       "senders_for_half": lm[side]["text"]["senders_for_half_median"]}
                                for side in ("query", "key")}
+        if (ROOT / bt.get("control", "-")).exists():              # the matched control, also trimmed to the cap
+            cv = json.loads((ROOT / bt["control"]).read_text())
+            best["control"] = {"run": cv["run"], "unseen": {k: cv["unseen"][k] for k in keys},
+                               "seen": [{k: g[k] for k in keys} for g in cv["seen"]]}
         res["best"] = best
     return res
 

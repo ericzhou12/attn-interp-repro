@@ -238,7 +238,10 @@ under `kl_firing`, `kl_trimmed`, `kl_seen`, `kl_pairs`, `kl_cards` and `kl_best`
                  "new_activation": 0.08,        // share of the final activation carried by the new firings
                  "under_threshold": 0.10,       // how far under its threshold a recruited neuron's own read was (median, in spreads)
                  "senders_for_half": 41 },      // neurons that carry half of what a neuron receives
-      "key": { } }
+      "key": { } },
+    "control": {                    // the `control` run of kl_full, trimmed to the cap the same way (optional)
+      "run": "runs/...", "unseen": { "kl_attn_pattern": 0.191, "kl_next_token": 0.0066 },
+      "seen": [ { "kl_attn_pattern": 0.176, "kl_next_token": 0.0050 } ] }
   }
 }
 ```
