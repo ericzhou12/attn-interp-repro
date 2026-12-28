@@ -877,7 +877,10 @@
       const two = (a, b) => (a === b ? a + ' on both numbers' : a + ' and ' + b);
       $('#cl-best').textContent = 'The best run so far changes the design further. Its neurons fire in two passes. Each makes a first guess from its own reading of the word, as before. '
         + 'Then every neuron\u2019s input is shifted by a learned amount for each other neuron of its head that fired, and the neurons fire again; only this second firing is used. '
-        + 'Most of the learned shifts are negative, so a neuron that fires tells similar neurons to stay quiet. This is one step of learned iterative sparse coding, a method from 2010. '
+        + 'This is one step of learned iterative sparse coding, a method from 2010. '
+        + (B.lateral ? 'The learned shifts follow that method\u2019s pattern: a neuron is pushed down when a neuron with a similar reading fires, and pushed up when one with an opposite reading fires. '
+          + 'On text the second pass recruits more than it silences. The first guess fires ' + sig((B.lateral.query.first_guess_firing + B.lateral.key.first_guess_firing) / 2, 2) + ' neurons per word; the second pass silences '
+          + pct((B.lateral.query.silenced + B.lateral.key.silenced) / 2, 0) + ' of them and adds others, so that ' + pct((B.lateral.query.new + B.lateral.key.new) / 2, 0) + ' of the final firing was not in the first guess. ' : '')
         + 'A controller also holds each neuron\u2019s firing rate at the cap during training, and the learning rate is doubled. '
         + 'With every neuron trimmed back to the ' + pct(cap, 0) + ' cap afterwards, the run ends at ' + klf(bu.kl_attn_pattern) + ' and ' + klf(bu.kl_next_token) + ' nats. That is lower than standardising alone by '
         + two(lower(bu.kl_attn_pattern, stdT.kl_attn_pattern), lower(bu.kl_next_token, stdT.kl_next_token)) + ', and lower than the plain method by '

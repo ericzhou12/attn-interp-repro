@@ -229,7 +229,14 @@ under `kl_firing`, `kl_trimmed`, `kl_seen`, `kl_pairs`, `kl_cards` and `kl_best`
                 "query": { "firing": 18.2, "median": 0.071, "max": 0.086, "over_cap": 0.61,   // as trained
                            "trimmed_firing": 17.5, "trimmed_max": 0.083 },                    // after the trim, on other text
                 "key": { } },
-    "cards": { "cards": 1240, "top_token_share_median": 0.075, "one_word_share": 0.023, "top40_pair_share": 0.51 }
+    "cards": { "cards": 1240, "top_token_share_median": 0.075, "one_word_share": 0.023, "top40_pair_share": 0.51 },
+    "lateral": {                    // analysis/lateral_matrix.py: what the second pass does (two-pass designs only)
+      "query": { "share_negative": 0.53,        // of the neuron-to-neuron amounts
+                 "read_correlation": -0.64,     // of an amount with the similarity of the two neurons' readings
+                 "first_guess_firing": 14.1,    // neurons per token in the first pass
+                 "silenced": 0.03, "new": 0.23, // of the first guess; of the final firing
+                 "senders_for_half": 41 },      // neurons that carry half of what a neuron receives
+      "key": { } }
   }
 }
 ```

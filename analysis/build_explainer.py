@@ -173,6 +173,15 @@ def closer(manifest: dict) -> dict:
                     best["cards"] = {"cards": r["cards"], "top_token_share_median": r["top_token_share"]["median"],
                                      "one_word_share": r["top_token_share"]["above_half"],
                                      "top40_pair_share": r["top40_pair_share_median"]}
+        if (ROOT / bt.get("lateral", "-")).exists():              # analysis/lateral_matrix.py: what the second pass does
+            lm = json.loads((ROOT / bt["lateral"]).read_text())
+            best["lateral"] = {side: {"share_negative": lm[side]["matrix"]["share_negative"],
+                                      "read_correlation": lm[side]["matrix"]["by_similarity"]["read"]["correlation"],
+                                      "first_guess_firing": lm[side]["text"]["first_guess_firing_per_token"],
+                                      "silenced": lm[side]["text"]["share_of_first_guess_silenced"],
+                                      "new": lm[side]["text"]["share_of_final_firing_new"],
+                                      "senders_for_half": lm[side]["text"]["senders_for_half_median"]}
+                               for side in ("query", "key")}
         res["best"] = best
     return res
 
