@@ -2222,3 +2222,59 @@ No GPU run. First of the larger changes to be finished.
 - What a run with it can and cannot show: it is a changed design with 1.8 times the parameters at H = 1024 and a
   less readable input side. The comparison that counts is against `--pin qk --lr 1.2e-3` (0.2419 / 0.00876) at
   equal firing per token.
+
+### 2026-12-28: Qwen/Qwen3-1.7B layer 12, cap 0.035, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/kl_r4/wide512 --pin qk --lr 1.2e-3 --neurons-per-head 512 --rate-cap 0.035`
+- variant: n512_pinqk (512 neurons/head (2 split-sign bases), full encoder W); neuron params 425.2% of native Q+K (26754048 stored, 26754048 trained); basis 1 median |cos| with earlier bases 0.666 (middle key head)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.009206, kl_attn_pattern 0.2577, attn_output_nmse 0.1411, q_neurons_active_per_token 15.81, k_neurons_active_per_token 15.15, q_dead_fraction 0, k_dead_fraction 0.008301
+- results: `runs/kl_r4/wide512/results.json`
+
+### 2026-12-28: a layer twice as wide at the same firing per token is no better (00:25)
+
+First of the larger changes with a result. The run's own entry is above (`runs/kl_r4/wide512`).
+
+- design: 512 neurons per head at a 3.5% cap, so the cap allows the same 17.9 firing per head per token as 256
+  neurons at 7%. Otherwise the fixed settings (`--pin qk --lr 1.2e-3`, batch 8, 10M token-steps, seed 0). Size 425%
+  of the original query and key weights (baseline 213%).
+- numbers: **0.2577 / 0.00921**, firing 15.8 / 15.2, 0.8% of key neurons dead. Baseline
+  (`runs/kl_r3/pin_qk_lr1.2e-3`): 0.2419 / 0.00876, firing 16.8 / 16.4, none dead. So 6.5% / 5.1% worse as run.
+- at equal firing: it fires 15.5 against 16.6, which by the firing-count line accounts for 3.4%. The rest, about
+  3%, is the design being worse at equal firing.
+- Reading: with the earlier screens (128, 192 and 256 neurons at one cap on one line; 512 on the cheap reader) this
+  is now four sizes with the same answer: at a fixed number firing per token, more neurons do not lower KL in a
+  10M run. That is the opposite of what sparse-autoencoder scaling results lead one to expect at fixed sparsity.
+  Two things this cannot rule out: a wider layer needs longer training, since each neuron sees half as many
+  firings; and the rate penalty is weaker in relative terms at a small cap (it is squared in the absolute excess).
+- Consequence: the 1,024-neuron screen is dropped. A mixture of experts is a wide layer with a restriction on
+  which neurons may fire together, so this lowers the odds for it; it will still get its one screen.
+
+### 2026-12-28: two measurements on where the remaining KL is, and what a dense part could buy (00:25)
+
+No training; CPU; scratch scripts, not kept in the repo. Qwen/Qwen3-1.7B layer 12, the 24 held-out documents.
+
+- **The first-token score is not the problem.** Each row's KL splits exactly into "first token against everything
+  else" plus the KL among the other keys. For `runs/kl_100M/pin_qk` the first part is 0.0163 of 0.1956 (8%); for the
+  plain run 0.0217 of 0.2531 (9%). Per head it is 5% to 15%, highest for head 0, which puts 67% of its attention
+  on the first token. So a dedicated mechanism for the "attend to nothing" score could gain 8% at most. Dropped.
+- **Dense directions are a worse currency than sparse neurons.** With no neurons at all, each head's original
+  query and key vector was replaced by its mean plus its projection on the head's top r principal directions
+  (fitted on 60 cached training sequences; the first token keeps its own vector). Attention-pattern KL:
+
+  | r | both sides | queries only | keys only |
+  |---|---|---|---|
+  | 0 (mean only) | 1.55 | | |
+  | 4 | 1.05 | 1.36 | 0.56 |
+  | 8 | 0.82 | 0.98 | 0.41 |
+  | 16 | 0.53 | 0.55 | 0.27 |
+  | 32 | 0.32 | 0.26 | 0.15 |
+  | 64 | 0.13 | 0.079 | 0.062 |
+
+  The standardised neurons reach 0.196 with about 17 neurons firing per side; 32 always-on dense directions per
+  side reach only 0.32. So one sparse neuron firing is worth roughly two or more dense principal directions, and a
+  hybrid of a small dense part plus sparse neurons (the "skip" idea from transcoder work) is unlikely to pay. Not
+  built. Caveat: principal directions are chosen by variance, not by what attention needs; a trained dense part
+  would do better than this, by an unknown amount.
+- The same table says the query side is the harder one: at equal rank, cutting queries costs about twice what
+  cutting keys costs. A lead, untested: give queries more of the firing allowance and keys less.
