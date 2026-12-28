@@ -138,11 +138,21 @@ def batch_noise(state: dict, cache, rows, batch: int, cap: float) -> dict:
             "restandardised": spread(torch.stack(again), cap)}
 
 
+HIST_STEP, HIST_BINS = 0.05, 30   # bins a twentieth of the cap wide, up to one and a half times the cap
+
+
+def histogram(rate: torch.Tensor, cap: float) -> dict:
+    """Neurons per bin of firing rate, in units of the cap. The last bin also holds every neuron above it."""
+    idx = (rate.flatten() / (cap * HIST_STEP)).floor().long().clamp(0, HIST_BINS - 1)
+    return {"bin_width_of_cap": HIST_STEP, "counts": torch.bincount(idx, minlength=HIST_BINS).tolist()}
+
+
 def summary(rate: torch.Tensor, cap: float) -> dict:
     """Spread of per-neuron rates (n_heads, n_neurons) against the cap."""
     r = rate.flatten()
     per_head = rate.shape[1]
     return {
+        "histogram": histogram(rate, cap),
         "neurons_firing_per_token": r.mean().item() * per_head,
         "neurons_firing_per_token_cut_to_cap": r.clamp(max=cap).mean().item() * per_head,
         "allowed_by_cap": cap * per_head,

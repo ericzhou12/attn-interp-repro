@@ -2,7 +2,7 @@
 import numpy as np
 import torch
 
-from analysis.firing_rates import batch_noise, fires, pick_rows, rates, spread, summary, trimmed_bias
+from analysis.firing_rates import batch_noise, fires, histogram, pick_rows, rates, spread, summary, trimmed_bias
 
 
 class FakeCache:
@@ -109,3 +109,13 @@ def test_trimmed_bias_refuses_jump_and_factored_checkpoints_toy():
                   {"U": torch.ones(1, 1, 1), "P": torch.ones(1, 1, 1), "b": torch.zeros(1, 1)}):
         with pytest.raises(SystemExit):
             trimmed_bias(state, FakeCache(np.zeros((1, 2, 1), dtype=np.float32)), [0], rate, cap=0.5, skip=0)
+
+
+def test_histogram_bins_rates_in_units_of_the_cap_toy():
+    # cap 10%: bins are half a point wide; anything at or above 1.5x the cap lands in the last bin
+    rate = torch.tensor([[0.0, 0.012, 0.049, 0.051], [0.099, 0.101, 0.149, 0.40]])
+    h = histogram(rate, cap=0.10)
+    assert h["bin_width_of_cap"] == 0.05 and len(h["counts"]) == 30 and sum(h["counts"]) == rate.numel()
+    assert h["counts"][0] == 1 and h["counts"][2] == 1 and h["counts"][9] == 1 and h["counts"][10] == 1
+    assert h["counts"][19] == 1 and h["counts"][20] == 1 and h["counts"][29] == 2
+    assert summary(rate, cap=0.10)["histogram"] == h
