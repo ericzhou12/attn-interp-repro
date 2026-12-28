@@ -70,7 +70,7 @@ Checked on the real Qwen3-1.7B weights (Apple MPS, float32), all logged in `docs
   worse than the full design. The same reader with the projection trained does not train properly
   (0.492 / 0.0187, with dead key neurons). See `docs/REPORT.md`, "Cutting the cost".
 
-Checked only on tiny randomly initialised Qwen3 and Qwen3.5 models (297 tests, `bash scripts/check.sh`;
+Checked only on tiny randomly initialised Qwen3 and Qwen3.5 models (329 tests, `bash scripts/check.sh`;
 toy, they say nothing about real models):
 
 - The hand-written attention forward pass matches the library's output.
@@ -129,6 +129,18 @@ and a neuron held to a 7% firing rate cannot supply a constant. The vector start
 tokens, of the native vector minus what the neurons give once their biases are set, and is then trained at `--lr` with
 the biases and gains. It is counted in the parameter totals. With it, an attention score is no longer a sum over neuron
 pairs alone, so `pair_metrics.py`, `export_explorer.py` and `compress_posthoc.py` in `analysis/` refuse such checkpoints.
+
+`finetune_e2e.py RUN_DIR --cache DIR --out OUT_DIR` continues a finished run with an end-to-end loss: the KL between
+the original model's next-token distribution and the patched model's, with the gradient going back through the frozen
+later layers into the neurons, plus the two local terms of `train.py`. This is not new: it is the short end-to-end
+fine-tune used for sparse autoencoders, applied to these neurons. Each step recomputes the residual stream at the layer
+from the cached token ids, because the cached block inputs are the normed residual stream and the later layers need the
+unnormed one. The next-token KL is taken at `--kl-positions` (256) random positions per sequence from position 32 on, so
+that the 152k-wide unembedding is computed only there. `--train dec` (default) trains only the neurons' output side
+(`D`, `g`, and `c` if there is one), so which neurons fire on which tokens does not change; `--train all` trains every
+neuron parameter in its folded form with the rate penalty. The first evaluation must reproduce the run's own last one.
+The output folder is laid out like a `train.py` run, so the analysis scripts read it; its checkpoint keeps the source
+run's args, with the fine-tune's settings under `finetune_e2e`.
 
 ## Explainer and figures
 

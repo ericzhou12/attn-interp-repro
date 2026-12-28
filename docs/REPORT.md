@@ -1,6 +1,6 @@
 # Report: query and key neurons on one layer of Qwen3-1.7B
 
-Last updated: 2026-12-27 22:30.
+Last updated: 2026-12-27 22:50.
 
 **Change of goal, 17:15.** The aim is now the lowest KL to the base model at the post's 7% cap, not a
 smaller layer. That work is in "Lowering the KL (the current goal)". The size figures below are relative to one layer's query and key matrices: the full
@@ -113,6 +113,8 @@ Every number below is from the real Qwen3-1.7B weights unless it is marked toy.
 | Does the standardised design memorise the cached text | **Done.** A little more than the baseline: 4.8% / 17% better on training text than on held-out text, against 2.8% / 10% |
 | A constant vector per head (`--out-bias`) | Option built; first screens running. It takes the starting KL from 4.69 to 1.77 |
 | Seven screens on top of the standardised design (10M each) | Running since 22:27 |
+| End-to-end fine-tuning stage (`finetune_e2e.py`) | Built and tested on toy models and one real CPU step. No GPU run yet |
+| Which heads the standardised run improves | **Done.** All 16, by 20% to 29% |
 | Cost round 3: 512 neurons on the cheap reader | Taken out of the queue until the cheap reader trains properly over a long run |
 
 ## What the two numbers mean
@@ -872,6 +874,10 @@ Seed 0 throughout, one seed each; two seeds of the baseline differ by about 1%.
   neurons and 4.5% of key neurons fire above 7% (the largest at 7.9%). Lowering those 574 thresholds
   until each neuron fires on exactly 7% gives 0.1959 / 0.00683 against 0.1956 / 0.00682. One caveat:
   a 100M run has seen every cached sequence, so these rates were counted on text it trained on.
+- **Every head improves, by about the same amount** (`analysis/per_head_kl.py`): 20% to 29% on each of the 16
+  query heads, and the whole spread of per-row KL moves down together (median 0.206 to 0.161, 99th percentile
+  0.92 to 0.70). So this is a uniform gain, not a few repaired heads. Whether the neurons are as readable as
+  the plain run's has not been looked at.
 - **Against the post: level on attention-pattern KL (2% under), 10% above on next-token KL.** The
   baseline was 27% and 42% above. This is not a reproduction of the post's row: the post standardises
   keys only, uses its own optimizer and trains on fresh text; this run standardises both sides, uses
@@ -908,8 +914,9 @@ Seed 0 throughout, one seed each; two seeds of the baseline differ by about 1%.
 standardising, and on the standardised design a higher and a lower learning rate, batch 2, the
 output weight and Muon. Then a 100M run of the best combination, a 100M run of the post's keys-only
 version as a matched control, and a run on a cache twice the size to test the repeated-text guess.
-Still unbuilt: training on the model's final output directly (end-to-end, known from
-sparse-autoencoder work), which targets next-token KL itself and needs the whole model in the loop.
+Built at 22:50 and not yet run on the GPU: `finetune_e2e.py`, a fine-tuning stage that trains on the model's
+final output directly (end-to-end, known from sparse-autoencoder work). It targets next-token KL itself and
+needs the whole model in the loop, so it is slow and is used as a short stage after ordinary training.
 
 ## How this differs from the post
 

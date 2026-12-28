@@ -1945,3 +1945,56 @@ post's row (0.200 / 0.0062). Attention-pattern KL / next-token KL throughout.
   no 100M run), uses its own optimizer and trains on fresh text. The wider seen-unseen gap suggests the 16M-token
   cache now holds this design back, mostly on next-token KL; untested.
 - Started at 22:27: `bash scripts/screen.sh kl_r3 10e6 "pin_qk_obias|--pin qk --out-bias" "obias|--out-bias" "pin_qk_lr1.2e-3|--pin qk --lr 1.2e-3" "pin_qk_b2_lr1.2e-3|--pin qk --batch 2 --lr 1.2e-3" "pin_qk_wout3|--pin qk --w-out 3" "pin_qk_lr3e-4|--pin qk --lr 3e-4" "pin_qk_muon_6e-3|--pin qk --opt muon --lr-mat 6e-3"`.
+
+### 2026-12-27: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/kl_r3/pin_qk_obias --pin qk --out-bias`
+- variant: pinqk_obias (256 neurons/head, full encoder W, trained output offset); neuron params 212.7% of native Q+K (13381632 stored, 13381632 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.009803, kl_attn_pattern 0.276, attn_output_nmse 0.1507, q_neurons_active_per_token 16.94, k_neurons_active_per_token 16.42, q_dead_fraction 0, k_dead_fraction 0
+- results: `runs/kl_r3/pin_qk_obias/results.json`
+
+### 2026-12-27: the standardised run is better on every head (22:45)
+
+`analysis/per_head_kl.py` (new): attention-pattern KL head by head, and how the per-row KL is spread.
+
+- command: `python analysis/per_head_kl.py runs/Qwen3-1.7B_L12_cap0.07_seed0 runs/kl_100M/pin_qk --cache ~/.cache/qkn/Qwen3-1.7B_L12 --out runs/per_head_kl_kl_100M.json`
+  (CPU, 50 s; the model is loaded up to layer 12 only).
+- model and data: Qwen/Qwen3-1.7B layer 12; the two 100M runs' last checkpoints; the 24 held-out documents, query
+  positions from 32 on. The means reproduce the stored evaluations (0.2531 and 0.1956).
+- numbers: all 16 query heads improve, by 20% to 29% (smallest: heads 2, 10 and 13 at 20%; largest: head 6 at 29%
+  and head 0 at 27%). Per-row KL: median 0.206 to 0.161, 90th percentile 0.478 to 0.366, 99th percentile 0.920 to
+  0.699. The worst tenth of rows carries 26% of the KL in both runs.
+- Reading: the gain is a uniform shift, not a few repaired heads or a trimmed tail. Head 0, which puts 67% of
+  its attention on the first token, gains as much as the spread-out heads (7, 8, 9 at entropy above 4), so the
+  gain is not tied to one kind of head. What this cannot show: whether the neurons are as readable as before;
+  nobody has looked at the standardised run's neurons yet.
+
+### 2026-12-27: end-to-end fine-tuning stage built, not yet run on the GPU (22:50)
+
+No GPU run. `finetune_e2e.py` (new) continues a finished run with one more loss term: the KL between the original
+model's next-token distribution and the patched model's, with the gradient going back through the frozen layers
+13 to 27 into the layer-12 neurons. The two local terms stay. This is a known method (end-to-end training of sparse
+autoencoders, and the short KL fine-tune after local training); here it is applied to these neurons. It targets
+next-token KL, the number that says how much the rebuilt layer changes the model's output.
+
+- Who wrote it: an Opus 5.6 agent was given the brief at 22:35 and was stopped by a safety classifier while it
+  was still reading the code, before it wrote anything. An Opus 5.5 agent (own worktree, CPU and toy models only)
+  then wrote `finetune_e2e.py`, `qkn/e2e.py`, `ActCache.shuffled_ids` and 29 tests. Reviewed and applied by the
+  main session; 329 tests pass, and the default `train.py` fingerprint test is untouched.
+- A finding on the cache: its block inputs are the residual stream after layer 12's first RMSNorm, which
+  divides each token by its own size, so the residual stream cannot be rebuilt from them. Each fine-tuning step
+  therefore reruns the frozen layers 0 to 11 on the cached token ids (no gradient) and uses the cache only for
+  ids, order and the held-out documents.
+- `--train dec` (default) trains only the output directions and gains, so which neurons fire on which tokens
+  cannot change and the cap holds exactly as before. `--train all` trains everything in plain form with the rate
+  penalty; a standardised run is not re-standardised, so expect its neurons to drift under the cap.
+- Real-model check on the CPU (by the agent, 2 cached sequences x 256 positions, Qwen/Qwen3-1.7B, float32):
+  continuing from layer 12 against the whole model, largest logit difference 7.2e-5 (largest logit 42.2), KL
+  below 1e-8. Cached float16 block input against the recomputed one: largest difference 1.5e-2 (largest value
+  41.5). One step with the `runs/kl_100M/pin_qk` neurons: next-token KL 0.0044, attention-pattern KL 0.136,
+  output NMSE 0.107 on those tokens; gradients finite on `D` and `g`, none on `W`.
+- Known before any run: at the default weights the next-token term is weak. Its gradient norm was 0.022 against
+  0.10 for all terms together, because the two local terms are 30 to 40 times larger in value. So the screens will
+  vary `--w-e2e` and include a run with the local terms off.
+- Not tested: MPS, memory and speed there, more than one real step, `--train all` on the real model.
