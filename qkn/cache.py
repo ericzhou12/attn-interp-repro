@@ -102,3 +102,13 @@ class ActCache:
             if isinstance(item, Exception):
                 raise item
             yield item
+
+    def shuffled_ids(self, batch: int, n_batches: int, seed: int) -> Iterator[tuple[np.ndarray, torch.Tensor]]:
+        """(rows, token ids as a long tensor (batch, seq_len)) in the same order ``shuffled`` reads block inputs."""
+        rng = np.random.default_rng(seed)
+        order: list[int] = []
+        for _ in range(n_batches):
+            while len(order) < batch:
+                order.extend(rng.permutation(self.n_seq).tolist())
+            rows, order = np.array(order[:batch]), order[batch:]
+            yield rows, torch.from_numpy(np.stack([self.ids[i] for i in rows])).long()

@@ -7,7 +7,7 @@ run() { echo "== $1"; shift; "$@" || failed+=("$*"); }
 
 run "tests" "$PY" -m pytest -q
 run "run_mac.sh syntax" bash -n run_mac.sh
-run "analysis scripts compile" "$PY" -m py_compile analysis/svgplot.py analysis/figures.py analysis/build_explainer.py analysis/export_explorer.py analysis/controls.py analysis/seen_vs_unseen.py analysis/stability_origin.py analysis/summary.py analysis/compress_posthoc.py analysis/trainlog.py analysis/reader_health.py analysis/pair_metrics.py analysis/links_by_layer.py analysis/reading_path.py analysis/token_only.py analysis/firing_rates.py analysis/constant_part.py
+run "analysis scripts compile" "$PY" -m py_compile finetune_e2e.py analysis/svgplot.py analysis/figures.py analysis/build_explainer.py analysis/export_explorer.py analysis/controls.py analysis/seen_vs_unseen.py analysis/stability_origin.py analysis/summary.py analysis/compress_posthoc.py analysis/trainlog.py analysis/reader_health.py analysis/pair_metrics.py analysis/links_by_layer.py analysis/reading_path.py analysis/token_only.py analysis/firing_rates.py analysis/constant_part.py
 command -v node >/dev/null && run "explainer script syntax" node --check docs/explainer/app.js
 
 if [ ${#failed[@]} -gt 0 ]; then
