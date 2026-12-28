@@ -2104,3 +2104,35 @@ entry).
 - data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
 - numbers: kl_next_token 0.00876, kl_attn_pattern 0.2419, attn_output_nmse 0.1344, q_neurons_active_per_token 16.84, k_neurons_active_per_token 16.4, q_dead_fraction 0, k_dead_fraction 0
 - results: `runs/kl_r3/pin_qk_lr1.2e-3/results.json`
+
+### 2026-12-27: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/kl_r3/pin_qk_b2_lr1.2e-3 --pin qk --batch 2 --lr 1.2e-3`
+- variant: pinqk (256 neurons/head, full encoder W); neuron params 212.6% of native Q+K (13378560 stored, 13378560 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 10.00M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.008462, kl_attn_pattern 0.2365, attn_output_nmse 0.132, q_neurons_active_per_token 16.06, k_neurons_active_per_token 15.75, q_dead_fraction 0, k_dead_fraction 0
+- results: `runs/kl_r3/pin_qk_b2_lr1.2e-3/results.json`
+
+### 2026-12-27: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/kl_r3/pin_qk_wout3 --pin qk --w-out 3`
+- variant: pinqk (256 neurons/head, full encoder W); neuron params 212.6% of native Q+K (13378560 stored, 13378560 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.009221, kl_attn_pattern 0.2823, attn_output_nmse 0.1452, q_neurons_active_per_token 17.11, k_neurons_active_per_token 16.6, q_dead_fraction 0, k_dead_fraction 0
+- results: `runs/kl_r3/pin_qk_wout3/results.json`
+
+### 2026-12-27: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/kl_r3/pin_qk_lr3e-4 --pin qk --lr 3e-4`
+- variant: pinqk (256 neurons/head, full encoder W); neuron params 212.6% of native Q+K (13378560 stored, 13378560 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.01099, kl_attn_pattern 0.3078, attn_output_nmse 0.1714, q_neurons_active_per_token 17.02, k_neurons_active_per_token 16.45, q_dead_fraction 0, k_dead_fraction 0
+- results: `runs/kl_r3/pin_qk_lr3e-4/results.json`
+
+### 2026-12-27: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/kl_r3/pin_qk_muon_6e-3 --pin qk --opt muon --lr-mat 6e-3`
+- variant: pinqk_muon (256 neurons/head, full encoder W); neuron params 212.6% of native Q+K (13378560 stored, 13378560 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.009415, kl_attn_pattern 0.2587, attn_output_nmse 0.1455, q_neurons_active_per_token 16.89, k_neurons_active_per_token 16.39, q_dead_fraction 0, k_dead_fraction 0.0004883
+- results: `runs/kl_r3/pin_qk_muon_6e-3/results.json`
