@@ -2379,3 +2379,51 @@ neurons fire cannot change), loss 50 x next-token KL + the two local terms, lr 1
 - Slip, no harm done: the command I used to cancel that queued run matched the queue's own shell and stopped the
   queue early. Its two screens (`ench1024`, `capctl`) kept running, and the rest was re-queued behind them by
   process id. Nothing ran twice or at the same time.
+
+### 2026-12-28: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/kl_r4/ench1024 --pin qk --lr 1.2e-3 --enc-hidden 1024`
+- variant: pinqk_ench1024 (256 neurons/head, full encoder W, hidden encoder layer of 1024); neuron params 379.3% of native Q+K (23866368 stored, 23866368 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.00849, kl_attn_pattern 0.2255, attn_output_nmse 0.1268, q_neurons_active_per_token 16.55, k_neurons_active_per_token 15.82, q_dead_fraction 0, k_dead_fraction 0.004883
+- results: `runs/kl_r4/ench1024/results.json`
+
+### 2026-12-28: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/kl_r4/capctl --pin qk --lr 1.2e-3 --cap-mode control`
+- variant: pinqk_capctl (256 neurons/head, full encoder W); neuron params 212.6% of native Q+K (13378560 stored, 13378560 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.008076, kl_attn_pattern 0.2286, attn_output_nmse 0.1269, q_neurons_active_per_token 18.4, k_neurons_active_per_token 18.45, q_dead_fraction 0, k_dead_fraction 0
+- results: `runs/kl_r4/capctl/results.json`
+
+### 2026-12-28: reading of the hidden-layer encoder and cap-controller screens (01:25)
+
+Both runs' own entries are above (`runs/kl_r4/ench1024`, `runs/kl_r4/capctl`). 10M token-steps, seed 0, 7% cap,
+`--pin qk --lr 1.2e-3`. Attention-pattern KL / next-token KL; firing = query / key neurons per token.
+
+| Run | Result | Firing | Size | Against the baseline |
+|---|---|---|---|---|
+| baseline (`runs/kl_r3/pin_qk_lr1.2e-3`) | 0.2419 / 0.00876 | 16.8 / 16.4 | 213% | |
+| hidden layer of 1,024 in the encoder | 0.2255 / 0.00849 | 16.6 / 15.8 | 379% | -6.8% / -3.1% |
+| cap controller | 0.2286 / 0.00808 | 18.4 / 18.5 | 213% | -5.5% / -7.8% |
+
+- **The hidden layer is a gain at equal firing, the first of the larger changes that is.** It fires slightly
+  fewer neurons than the baseline (16.2 against 16.6), which by the firing-count line costs about 1%, so at equal
+  firing it is about 8% / 4% better. On 200 unseen sequences its neurons sit under the cap like the baseline's
+  (median rate 6.56% / 6.29%; 12% / 4% of neurons slightly over). 0.5% of key neurons are dead. What it costs: 1.8
+  times the parameters, and a neuron's firing is no longer one linear read of the residual stream. What it cannot
+  show yet: whether the gain holds over 100M token-steps, and whether the neurons read as well.
+- **The cap controller's gain is the unused allowance, and as trained it overshoots the cap.** It fires 18.4
+  neurons per token where the cap allows 17.9. `python analysis/firing_rates.py runs/kl_r4/capctl runs/kl_r3/pin_qk_lr1.2e-3 --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seqs 200 --trim ckpt_trimmed.pt --out runs/firing_rates_kl_r4.json`
+  (CPU, unseen sequences): median rate 7.19% / 7.10%, with 70% / 62% of neurons over 7% (largest 9.1%). The reason
+  was predicted when it was built: the controller holds the rate seen in training, where each batch is
+  standardised by its own statistics, and the saved neurons use running statistics (training-batch rate at the
+  end: 7.03% on both sides).
+- Trimmed to the cap (4,111 biases lowered; 17.6 / 17.4 firing on other sequences), its attention-pattern KL is
+  **0.2326**, against 0.2424 for the baseline trimmed the same way (16.7 / 16.0 firing): 4.0% better
+  (`python analysis/constant_part.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --runs runs/kl_r4/capctl:ckpt_trimmed.pt runs/kl_r3/pin_qk_lr1.2e-3:ckpt_trimmed.pt --docs 24 --seqs 8`,
+  CPU). The firing-count line gives 3.1% for 17.5 against 16.4 firing. So the controller does what it was built
+  for, fill the allowance, and nothing more. Next-token KL of the trimmed checkpoints is not measured (GPU busy).
+  A controlled run should be trimmed before its numbers are quoted.
+- Next on the GPU, after the screens already queued: the two together (`ench1024_capctl`) and a hidden layer four
+  times as wide (`ench4096`), the one further point on that knob.

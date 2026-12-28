@@ -1,6 +1,6 @@
 # Report: query and key neurons on one layer of Qwen3-1.7B
 
-Last updated: 2026-12-28 00:30.
+Last updated: 2026-12-28 01:25.
 
 **Change of goal, 17:15.** The aim is now the lowest KL to the base model at the post's 7% cap, not a
 smaller layer. That work is in "Lowering the KL (the current goal)". The size figures below are relative to one layer's query and key matrices: the full
@@ -961,11 +961,11 @@ tested without training are marked):
 | Per-head sharpness correction (no training) | best scale is 1.00 for all 16 heads | No gain to be had. Dropped |
 | A dedicated first-token score (no training) | 8% of the KL is the first-token-against-rest split | Could gain 8% at most. Dropped |
 | A few always-on dense directions per head (no training, no neurons) | 32 directions per side: 0.32; 64: 0.13 | One sparse neuron is worth two or more dense directions, so a dense-plus-sparse hybrid is unlikely to pay. Not built |
-| End-to-end fine-tune, output side only | running | |
-| Hidden layer in the encoder (`--enc-hidden 1024`) | queued | Built, 380% of the original size |
-| Cap controller (`--cap-mode control`) | queued | Built |
-| Router over neuron blocks (`--experts`) | being written | |
-| More of the firing allowance to queries, less to keys | being written | Cutting queries costs twice what cutting keys costs at equal rank |
+| **Hidden layer of 1,024 in the encoder** (`--enc-hidden`) | **0.226 / 0.0085**, 16.2 firing | **About 8% / 4% better at equal firing.** The first larger change that is a real gain. 380% of the original size; a neuron's firing is no longer one linear read |
+| Cap controller (`--cap-mode control`) | 0.229 / 0.0081 at 18.4 firing as trained; 0.233 trimmed to the cap, against 0.242 | 4% better once trimmed, which is the unused allowance and nothing more. As trained, most neurons end slightly over the cap |
+| End-to-end fine-tune, output side only, lr 1e-3 | 0.206 / 0.0071 from 0.196 / 0.0068 | Worse: restarting a finished run at a high rate mostly adds noise. A gentler run is on the GPU |
+| Router over neuron blocks (`--experts`) | queued | Built. 1,024 neurons in 4 routed blocks |
+| More of the firing allowance to queries, less to keys (`--rate-cap-k`) | queued | Built. Cutting queries costs twice what cutting keys costs at equal rank |
 Built on 2026-12-27: `finetune_e2e.py`, a fine-tuning stage that trains on the model's final output
 directly (end-to-end, known from sparse-autoencoder work). It targets next-token KL itself and needs the
 whole model in the loop, so it is slow (about 700 tokens per second here, against 16,700 for ordinary
