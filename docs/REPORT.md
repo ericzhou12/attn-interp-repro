@@ -1,6 +1,6 @@
 # Report: query and key neurons on one layer of Qwen3-1.7B
 
-Last updated: 2026-12-28 01:25.
+Last updated: 2026-12-28 02:40.
 
 **Change of goal, 17:15.** The aim is now the lowest KL to the base model at the post's 7% cap, not a
 smaller layer. That work is in "Lowering the KL (the current goal)". The size figures below are relative to one layer's query and key matrices: the full
@@ -964,8 +964,11 @@ tested without training are marked):
 | **Hidden layer of 1,024 in the encoder** (`--enc-hidden`) | **0.226 / 0.0085**, 16.2 firing | **About 8% / 4% better at equal firing.** The first larger change that is a real gain. 380% of the original size; a neuron's firing is no longer one linear read |
 | Cap controller (`--cap-mode control`) | 0.229 / 0.0081 at 18.4 firing as trained; 0.233 trimmed to the cap, against 0.242 | 4% better once trimmed, which is the unused allowance and nothing more. As trained, most neurons end slightly over the cap |
 | End-to-end fine-tune, output side only, lr 1e-3 | 0.206 / 0.0071 from 0.196 / 0.0068 | Worse: restarting a finished run at a high rate mostly adds noise. A gentler run is on the GPU |
-| Router over neuron blocks (`--experts`) | queued | Built. 1,024 neurons in 4 routed blocks |
-| More of the firing allowance to queries, less to keys (`--rate-cap-k`) | queued | Built. Cutting queries costs twice what cutting keys costs at equal rank |
+| Mixture of experts: 1,024 neurons in 4 routed blocks (`--experts`) | 0.309 / 0.0113, 13.2 firing, 854% of the original size | **Worse**: about 14% worse at equal firing, and it fires fewer neurons than allowed. The router kept all blocks in use. Matches the known result for sparse autoencoders |
+| More firing for queries, less for keys, same total (`--rate-cap-k`) | 0.264 / 0.0090 | 9% worse |
+| More firing for keys, less for queries, same total | 0.243 / 0.0090 | No change. The even split is at or near the best |
+| Gentle end-to-end fine-tune of the output side (lr 5e-5, 1M tokens, from the 100M run) | next-token KL 0.00682 to 0.00676 | 1% better. With which neurons fire held fixed, there is nothing to gain. Shelved |
+| Second pass in which neurons act on each other (`--lateral`) | queued | Built. 25% more parameters |
 Built on 2026-12-27: `finetune_e2e.py`, a fine-tuning stage that trains on the model's final output
 directly (end-to-end, known from sparse-autoencoder work). It targets next-token KL itself and needs the
 whole model in the loop, so it is slow (about 700 tokens per second here, against 16,700 for ordinary

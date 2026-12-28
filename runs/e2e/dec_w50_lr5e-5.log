@@ -1,0 +1,58 @@
+Loading weights:   0%|          | 0/311 [00:00<?, ?it/s]Loading weights:   0%|          | 1/311 [00:00<02:21,  2.19it/s]Loading weights:  58%|█████▊    | 180/311 [00:00<00:00, 412.56it/s]Loading weights:  87%|████████▋ | 271/311 [00:00<00:00, 447.50it/s]Loading weights: 100%|██████████| 311/311 [00:00<00:00, 381.04it/s]
+device=mps  Qwen/Qwen3-1.7B layer 12, from runs/kl_100M/pin_qk/ckpt_last.pt (pinqk+e2e_dec); training 789,504 parameters (dec); 488 steps of 2 x 1024 tokens
+eval at 0.000M: next-token KL 0.00682  attn KL 0.1956  out NMSE 0.1069  firing per token Q 16.88 K 16.68  dead Q 0.000 K 0.000
+start against the run's own last evaluation (relative): kl_attn_pattern +0.00e+00, kl_next_token +0.00e+00, attn_output_nmse +0.00e+00
+first batch: recomputed block inputs vs the cache's float16 copy, largest difference 3.63e-04 of the largest value
+step 0/488 tok 0.002M  e2e 0.00474  attn 0.18427  out 0.10099  lr 0.00e+00  2538 tok/s
+step 10/488 tok 0.023M  e2e 0.00601  attn 0.18518  out 0.11129  lr 2.05e-05  577 tok/s
+step 20/488 tok 0.043M  e2e 0.00643  attn 0.18078  out 0.10912  lr 4.10e-05  582 tok/s
+step 30/488 tok 0.063M  e2e 0.00751  attn 0.19226  out 0.10974  lr 5.00e-05  584 tok/s
+step 40/488 tok 0.084M  e2e 0.00612  attn 0.17921  out 0.10473  lr 4.99e-05  594 tok/s
+step 50/488 tok 0.104M  e2e 0.00526  attn 0.17774  out 0.09991  lr 4.96e-05  605 tok/s
+step 60/488 tok 0.125M  e2e 0.00362  attn 0.16837  out 0.10670  lr 4.93e-05  612 tok/s
+step 70/488 tok 0.145M  e2e 0.00543  attn 0.18650  out 0.10306  lr 4.88e-05  617 tok/s
+step 80/488 tok 0.166M  e2e 0.00572  attn 0.18043  out 0.09979  lr 4.82e-05  621 tok/s
+step 90/488 tok 0.186M  e2e 0.00858  attn 0.18370  out 0.09593  lr 4.76e-05  624 tok/s
+step 100/488 tok 0.207M  e2e 0.00518  attn 0.16646  out 0.09837  lr 4.68e-05  627 tok/s
+step 110/488 tok 0.227M  e2e 0.00517  attn 0.18416  out 0.09471  lr 4.59e-05  629 tok/s
+step 120/488 tok 0.248M  e2e 0.00627  attn 0.19527  out 0.10142  lr 4.49e-05  628 tok/s
+step 130/488 tok 0.268M  e2e 0.00576  attn 0.18735  out 0.10537  lr 4.39e-05  627 tok/s
+step 140/488 tok 0.289M  e2e 0.00527  attn 0.18474  out 0.10180  lr 4.27e-05  628 tok/s
+step 150/488 tok 0.309M  e2e 0.00516  attn 0.19840  out 0.11230  lr 4.15e-05  628 tok/s
+step 160/488 tok 0.330M  e2e 0.00431  attn 0.16708  out 0.09995  lr 4.02e-05  627 tok/s
+step 170/488 tok 0.350M  e2e 0.00519  attn 0.18528  out 0.10532  lr 3.88e-05  627 tok/s
+step 180/488 tok 0.371M  e2e 0.00689  attn 0.19760  out 0.09931  lr 3.73e-05  626 tok/s
+step 190/488 tok 0.391M  e2e 0.00251  attn 0.15049  out 0.09939  lr 3.58e-05  624 tok/s
+step 200/488 tok 0.412M  e2e 0.00485  attn 0.18153  out 0.10323  lr 3.43e-05  623 tok/s
+step 210/488 tok 0.432M  e2e 0.00697  attn 0.18500  out 0.10758  lr 3.27e-05  623 tok/s
+step 220/488 tok 0.453M  e2e 0.00672  attn 0.17568  out 0.09901  lr 3.11e-05  623 tok/s
+step 230/488 tok 0.473M  e2e 0.00734  attn 0.17250  out 0.09825  lr 2.94e-05  621 tok/s
+step 240/488 tok 0.494M  e2e 0.00533  attn 0.18194  out 0.10717  lr 2.77e-05  621 tok/s
+eval at 0.502M: next-token KL 0.00676  attn KL 0.1962  out NMSE 0.1072  firing per token Q 16.88 K 16.68  dead Q 0.000 K 0.000
+step 250/488 tok 0.514M  e2e 0.00523  attn 0.16816  out 0.09677  lr 2.61e-05  620 tok/s
+step 260/488 tok 0.535M  e2e 0.00531  attn 0.17706  out 0.10334  lr 2.44e-05  616 tok/s
+step 270/488 tok 0.555M  e2e 0.00843  attn 0.20928  out 0.10037  lr 2.27e-05  612 tok/s
+step 280/488 tok 0.575M  e2e 0.00712  attn 0.19229  out 0.11350  lr 2.10e-05  611 tok/s
+step 290/488 tok 0.596M  e2e 0.01251  attn 0.19294  out 0.12491  lr 1.93e-05  611 tok/s
+step 300/488 tok 0.616M  e2e 0.00442  attn 0.19248  out 0.09764  lr 1.77e-05  609 tok/s
+step 310/488 tok 0.637M  e2e 0.00464  attn 0.18428  out 0.10401  lr 1.61e-05  610 tok/s
+step 320/488 tok 0.657M  e2e 0.00771  attn 0.18824  out 0.10263  lr 1.45e-05  610 tok/s
+step 330/488 tok 0.678M  e2e 0.00517  attn 0.18015  out 0.08990  lr 1.30e-05  610 tok/s
+step 340/488 tok 0.698M  e2e 0.00595  attn 0.19475  out 0.10698  lr 1.16e-05  611 tok/s
+step 350/488 tok 0.719M  e2e 0.00556  attn 0.19954  out 0.09641  lr 1.02e-05  612 tok/s
+step 360/488 tok 0.739M  e2e 0.00613  attn 0.20272  out 0.09294  lr 8.83e-06  614 tok/s
+step 370/488 tok 0.760M  e2e 0.00644  attn 0.18249  out 0.10452  lr 7.58e-06  615 tok/s
+step 380/488 tok 0.780M  e2e 0.00522  attn 0.18612  out 0.08929  lr 6.40e-06  617 tok/s
+step 390/488 tok 0.801M  e2e 0.00694  attn 0.18547  out 0.10196  lr 5.31e-06  619 tok/s
+step 400/488 tok 0.821M  e2e 0.00420  attn 0.17286  out 0.10108  lr 4.31e-06  620 tok/s
+step 410/488 tok 0.842M  e2e 0.00669  attn 0.20007  out 0.10561  lr 3.41e-06  622 tok/s
+step 420/488 tok 0.862M  e2e 0.00466  attn 0.18514  out 0.10436  lr 2.61e-06  624 tok/s
+step 430/488 tok 0.883M  e2e 0.00514  attn 0.17710  out 0.09892  lr 1.91e-06  625 tok/s
+step 440/488 tok 0.903M  e2e 0.01027  attn 0.22450  out 0.11083  lr 1.31e-06  627 tok/s
+step 450/488 tok 0.924M  e2e 0.00460  attn 0.18387  out 0.09456  lr 8.24e-07  628 tok/s
+step 460/488 tok 0.944M  e2e 0.00705  attn 0.17535  out 0.10370  lr 4.49e-07  629 tok/s
+step 470/488 tok 0.965M  e2e 0.00460  attn 0.17766  out 0.10463  lr 1.86e-07  631 tok/s
+step 480/488 tok 0.985M  e2e 0.00693  attn 0.19206  out 0.11076  lr 3.67e-08  632 tok/s
+step 487/488 tok 0.999M  e2e 0.00691  attn 0.18526  out 0.10717  lr 5.74e-10  633 tok/s
+eval at 0.999M: next-token KL 0.00676  attn KL 0.1962  out NMSE 0.1073  firing per token Q 16.88 K 16.68  dead Q 0.000 K 0.000
+done. results in runs/e2e/dec_w50_lr5e-5/results.json

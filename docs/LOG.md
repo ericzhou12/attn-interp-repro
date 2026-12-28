@@ -2449,3 +2449,77 @@ No GPU run. Follows from the hidden-layer result (the choice of which neurons fi
   `compress_posthoc.py` and `reading_path.py --full` refuse such checkpoints.
 - Open before the screens: whether `S` learns anything at lr 1.2e-3, and whether it stays readable. `S` is dense,
   so "neuron a suppresses neuron b" would need a threshold or a sparsity term; there is neither yet.
+
+### 2026-12-28: end-to-end fine-tune, Qwen/Qwen3-1.7B layer 12, --train dec, seed 0
+
+- command: `python finetune_e2e.py runs/kl_100M/pin_qk --cache ~/.cache/qkn/Qwen3-1.7B_L12 --out runs/e2e/dec_w50_lr5e-5 --tokens 1e6 --eval-every 0.5e6 --train dec --w-e2e 50 --lr 5e-5 --device mps`
+- from: `runs/kl_100M/pin_qk/ckpt_last.pt` (pinqk+e2e_dec)
+- loss: 50 x next-token KL at 256 positions per sequence + 1 x attention-pattern KL + 1 x block-output NMSE; lr 5e-05, batch 2, 789504 parameters trained
+- data: token ids of `~/.cache/qkn/Qwen3-1.7B_L12`, 1.00M training tokens (0.062 epochs over 16.00M), 24576 held-out tokens
+- before: kl_next_token 0.006822, kl_attn_pattern 0.1956, attn_output_nmse 0.1069, q_neurons_active_per_token 16.88, k_neurons_active_per_token 16.68, q_dead_fraction 0, k_dead_fraction 0
+- after: kl_next_token 0.006756, kl_attn_pattern 0.1962, attn_output_nmse 0.1073, q_neurons_active_per_token 16.88, k_neurons_active_per_token 16.68, q_dead_fraction 0, k_dead_fraction 0
+- speed: 633 training tokens/s on mps
+- results: `runs/e2e/dec_w50_lr5e-5/results.json`
+
+### 2026-12-28: Qwen/Qwen3-1.7B layer 12, cap 0.084, key cap 0.042, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/kl_r4/capq8.4_k4.2 --pin qk --lr 1.2e-3 --rate-cap 0.084 --rate-cap-k 0.042`
+- variant: pinqk_capk0.042 (256 neurons/head, full encoder W); neuron params 212.6% of native Q+K (13378560 stored, 13378560 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.00901, kl_attn_pattern 0.2639, attn_output_nmse 0.138, q_neurons_active_per_token 20.36, k_neurons_active_per_token 9.686, q_dead_fraction 0, k_dead_fraction 0.001465
+- results: `runs/kl_r4/capq8.4_k4.2/results.json`
+
+### 2026-12-28: Qwen/Qwen3-1.7B layer 12, cap 0.056, key cap 0.098, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/kl_r4/capq5.6_k9.8 --pin qk --lr 1.2e-3 --rate-cap 0.056 --rate-cap-k 0.098`
+- variant: pinqk_capk0.098 (256 neurons/head, full encoder W); neuron params 212.6% of native Q+K (13378560 stored, 13378560 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.009042, kl_attn_pattern 0.2428, attn_output_nmse 0.1402, q_neurons_active_per_token 13.37, k_neurons_active_per_token 23.27, q_dead_fraction 0, k_dead_fraction 0
+- results: `runs/kl_r4/capq5.6_k9.8/results.json`
+
+### 2026-12-28: Qwen/Qwen3-1.7B layer 12, cap 0.0175, seed 0
+
+- command: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --tokens 10e6 --eval-every 5000000.0 --out runs/kl_r4/exp4_n1024 --pin qk --lr 1.2e-3 --neurons-per-head 1024 --experts 4 --rate-cap 0.0175`
+- variant: n1024_pinqk_exp4 (1024 neurons/head (4 split-sign bases), full encoder W, 4 routed blocks of 256); neuron params 853.6% of native Q+K (53701728 stored, 53701728 trained); basis 1 median |cos| with earlier bases 0.666 (middle key head); basis 2 median |cos| with earlier bases 0.685 (middle key head); basis 3 median |cos| with earlier bases 0.825 (middle key head)
+- data: HuggingFaceFW/fineweb sample-10BT, 9.99M training tokens (0.62 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.01134, kl_attn_pattern 0.3087, attn_output_nmse 0.1715, q_neurons_active_per_token 13.35, k_neurons_active_per_token 13.12, q_dead_fraction 0, k_dead_fraction 0.001587
+- results: `runs/kl_r4/exp4_n1024/results.json`
+
+### 2026-12-28: reading of the gentle fine-tune, the key-cap screens and the mixture of experts (02:40)
+
+The runs' own entries are above. Baseline for the screens: `runs/kl_r3/pin_qk_lr1.2e-3`, 0.2419 / 0.00876, firing
+16.8 / 16.4 (query / key neurons per head per token). 10M token-steps, seed 0.
+
+**End-to-end fine-tune of the output side at lr 5e-5** (`runs/e2e/dec_w50_lr5e-5`, 1M tokens from
+`runs/kl_100M/pin_qk`): next-token KL 0.00682 to **0.00676** (-0.9%), attention-pattern KL 0.1956 to 0.1962
+(+0.3%), block-output error 0.1069 to 0.1073. Firing unchanged, as designed.
+- Reading: with which neurons fire held fixed, the output directions are already close to the best ones for
+  next-token KL; a loss term 50 times heavier on next-token KL moves it by 1%. With the lr 1e-3 run (worse) and the
+  smoke run (no change), that is three settings and no lever. End-to-end training of the encoder as well is the
+  untested part; it needs the standardised form rebuilt from a checkpoint and millions of tokens at 700 tokens
+  per second. Shelved.
+
+**More firing for one side, less for the other, same total** (`--rate-cap-k`; 16 query heads and 8 key heads):
+
+| Run | Result | Firing Q / K | Total firing per token | Possible pairs per score | Against the baseline |
+|---|---|---|---|---|---|
+| baseline, 7% / 7% | 0.2419 / 0.00876 | 16.8 / 16.4 | 401 | 276 | |
+| queries 8.4%, keys 4.2% | 0.2639 / 0.00901 | 20.4 / 9.7 | 403 | 197 | +9.1% / +2.9% |
+| queries 5.6%, keys 9.8% | 0.2428 / 0.00904 | 13.4 / 23.3 | 400 | 311 | +0.4% / +3.2% |
+
+- Reading: the even split is at or near the best. Moving allowance to the queries is clearly worse; moving it to
+  the keys changes nothing on attention-pattern KL and costs a little next-token KL. So the lead from the
+  dense-direction measurement (queries are the harder side) did not carry over to sparse neurons. One up, one
+  down, no gain: closed.
+
+**Mixture of experts** (`runs/kl_r4/exp4_n1024`: 1,024 neurons per head in 4 routed blocks, 1.75% cap, 854% of
+the original size): **0.3087 / 0.01134**, firing 13.4 / 13.1.
+- As run it is 28% / 29% worse than the baseline. It also fires fewer neurons than its cap allows (13.2 against
+  17.9), which by the firing-count line accounts for about 12%; the rest, about 14%, is the design being worse at
+  equal firing.
+- The router itself behaved: every block kept between 21% and 26% of the tokens in every head, 0.2% of key
+  neurons dead.
+- Reading: it does not work here, and for the reason the wide-layer screen suggested. More neurons at the same
+  firing do not help in a 10M run, and restricting which of them may fire together costs more. This matches the
+  Switch sparse-autoencoder result (worse than a flat dictionary of the same size). What it cannot rule out: a
+  much longer run, where each neuron would see enough tokens. Not pursued.

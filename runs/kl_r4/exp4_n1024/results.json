@@ -1,0 +1,226 @@
+{
+  "args": {
+    "model": "Qwen/Qwen3-1.7B",
+    "layer": 12,
+    "neurons_per_head": 1024,
+    "enc_rank": null,
+    "freeze_proj": false,
+    "rate_cap": 0.0175,
+    "pin": "qk",
+    "act": "relu",
+    "jump_eps": null,
+    "out_bias": false,
+    "tokens": 10000000.0,
+    "seq_len": 1024,
+    "batch": 8,
+    "lr": 0.0012,
+    "opt": "adamw",
+    "lr_mat": null,
+    "muon_adjust_lr": "original",
+    "fix_norm": false,
+    "w_out": 1.0,
+    "w_rate": 100.0,
+    "calib_tokens": 200000,
+    "dataset": "HuggingFaceFW/fineweb",
+    "dataset_name": "sample-10BT",
+    "data_files": null,
+    "split": "train",
+    "text_field": "text",
+    "heldout_docs": 24,
+    "eval_every": 5000000.0,
+    "seed": 0,
+    "device": "auto",
+    "dtype": "float32",
+    "out": "runs/kl_r4/exp4_n1024",
+    "cache": "~/.cache/qkn/Qwen3-1.7B_L12",
+    "enc_hidden": null,
+    "cap_mode": "penalty",
+    "cap_gain": null,
+    "experts": 4,
+    "w_balance": 10.0,
+    "rate_cap_k": null,
+    "lateral": false,
+    "variant": "n1024_pinqk_exp4"
+  },
+  "variant": "n1024_pinqk_exp4 (1024 neurons/head (4 split-sign bases), full encoder W, 4 routed blocks of 256)",
+  "param_budget": 8.535659790039062,
+  "total_params": 53701728,
+  "trainable_params": 53701728,
+  "native_qk_params": 6291456,
+  "param_counts": {
+    "q.W": 33554432,
+    "q.b": 16384,
+    "q.D": 2097152,
+    "q.g": 2048,
+    "q.R": 131072,
+    "q.r0": 64,
+    "k.W": 16777216,
+    "k.b": 8192,
+    "k.D": 1048576,
+    "k.g": 1024,
+    "k.R": 65536,
+    "k.r0": 32,
+    "trainable": 53701728,
+    "total": 53701728
+  },
+  "init": {
+    "n_bases": 4,
+    "basis_similarity": {
+      "1": [
+        0.7811600842675585,
+        0.6575447063325037,
+        0.6575055931158197,
+        0.7883509112201512,
+        0.6607671161627299,
+        0.6655304427728109,
+        0.6263685457928516,
+        0.7163391514458373
+      ],
+      "2": [
+        0.7120045006589779,
+        0.6423175013131972,
+        0.7138619378868868,
+        0.661309769695414,
+        0.6847366247418426,
+        0.6800797150783858,
+        0.639532606439712,
+        0.6916629748803985
+      ],
+      "3": [
+        0.887916477266021,
+        0.8119674700424682,
+        0.8499240399216258,
+        0.8879097033778606,
+        0.8247101961181592,
+        0.8195571356161067,
+        0.8203473030026037,
+        0.8030842052685799
+      ]
+    },
+    "rotated_fallback": {}
+  },
+  "evals": [
+    {
+      "tokens": 24576,
+      "kl_attn_pattern": 4.825039784113566,
+      "attn_output_nmse": 2.648746371269226,
+      "q_firing_rate_mean": 0.017236439511179924,
+      "k_firing_rate_mean": 0.01819215714931488,
+      "q_neurons_active_per_token": 17.65011215209961,
+      "k_neurons_active_per_token": 18.628767013549805,
+      "q_firing_rate_max": 0.035400390625,
+      "k_firing_rate_max": 0.032958984375,
+      "q_dead_fraction": 0.0,
+      "k_dead_fraction": 0.0,
+      "kl_next_token": 0.15831771803398928,
+      "q_block_share": [
+        0.2511698007583618,
+        0.25065359473228455,
+        0.2454783022403717,
+        0.25269827246665955
+      ],
+      "q_block_share_min": 0.2103271484375,
+      "k_block_share": [
+        0.2472686916589737,
+        0.2545064687728882,
+        0.2509307861328125,
+        0.2472940981388092
+      ],
+      "k_block_share_min": 0.2235107421875,
+      "train_tokens": 0
+    },
+    {
+      "tokens": 24576,
+      "kl_attn_pattern": 0.3698367973168691,
+      "attn_output_nmse": 0.20478536561131477,
+      "q_firing_rate_mean": 0.012546812184154987,
+      "k_firing_rate_mean": 0.011947020888328552,
+      "q_neurons_active_per_token": 12.847936630249023,
+      "k_neurons_active_per_token": 12.233749389648438,
+      "q_firing_rate_max": 0.0391031913459301,
+      "k_firing_rate_max": 0.03059895895421505,
+      "q_dead_fraction": 0.0,
+      "k_dead_fraction": 0.0025634765625,
+      "kl_next_token": 0.013854422218476733,
+      "q_block_share": [
+        0.2415110319852829,
+        0.23629505932331085,
+        0.22799427807331085,
+        0.2941996455192566
+      ],
+      "q_block_share_min": 0.1601969450712204,
+      "k_block_share": [
+        0.2654825747013092,
+        0.25897216796875,
+        0.205291748046875,
+        0.2702535092830658
+      ],
+      "k_block_share_min": 0.1590576171875,
+      "train_tokens": 5005312
+    },
+    {
+      "tokens": 24576,
+      "kl_attn_pattern": 0.30869368960460025,
+      "attn_output_nmse": 0.1715317666530609,
+      "q_firing_rate_mean": 0.01303829811513424,
+      "k_firing_rate_mean": 0.012816077098250389,
+      "q_neurons_active_per_token": 13.351216316223145,
+      "k_neurons_active_per_token": 13.123661041259766,
+      "q_firing_rate_max": 0.0260009765625,
+      "k_firing_rate_max": 0.02445475198328495,
+      "q_dead_fraction": 0.0,
+      "k_dead_fraction": 0.0015869140625,
+      "kl_next_token": 0.01134297663035492,
+      "q_block_share": [
+        0.25943756103515625,
+        0.239166259765625,
+        0.2528025209903717,
+        0.24859364330768585
+      ],
+      "q_block_share_min": 0.2086995393037796,
+      "k_block_share": [
+        0.2469736784696579,
+        0.2550252377986908,
+        0.2521006166934967,
+        0.2459004819393158
+      ],
+      "k_block_share_min": 0.2131754606962204,
+      "train_tokens": 9994240
+    }
+  ],
+  "cache": {
+    "dir": "~/.cache/qkn/Qwen3-1.7B_L12",
+    "unique_tokens": 16000000,
+    "epochs": 0.62464,
+    "model_dtype": "float32",
+    "stored_dtype": "float16"
+  },
+  "init_zero_bias": {
+    "tokens": 4096,
+    "kl_attn_pattern": 5.234599004255713e-10,
+    "attn_output_nmse": 2.2297684532102124e-11,
+    "q_firing_rate_mean": 0.125,
+    "k_firing_rate_mean": 0.125,
+    "q_neurons_active_per_token": 128.0,
+    "k_neurons_active_per_token": 128.0,
+    "q_firing_rate_max": 0.30517578125,
+    "k_firing_rate_max": 0.302490234375,
+    "q_dead_fraction": 0.0458984375,
+    "k_dead_fraction": 0.007080078125,
+    "kl_next_token": -1.0783193782337719e-09,
+    "q_block_share": [
+      0.25250244140625,
+      0.252197265625,
+      0.2462005615234375,
+      0.2490997314453125
+    ],
+    "q_block_share_min": 0.198974609375,
+    "k_block_share": [
+      0.235198974609375,
+      0.25421142578125,
+      0.259735107421875,
+      0.2508544921875
+    ],
+    "k_block_share_min": 0.206787109375
+  }
+}
