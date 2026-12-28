@@ -2427,3 +2427,25 @@ Both runs' own entries are above (`runs/kl_r4/ench1024`, `runs/kl_r4/capctl`). 1
   A controlled run should be trimmed before its numbers are quoted.
 - Next on the GPU, after the screens already queued: the two together (`ench1024_capctl`) and a hidden layer four
   times as wide (`ench4096`), the one further point on that knob.
+
+### 2026-12-28: a second pass in which neurons act on each other (`--lateral`), built, not yet run on the GPU (01:40)
+
+No GPU run. Follows from the hidden-layer result (the choice of which neurons fire is a bottleneck).
+
+- What it does: each head gets a matrix `S` (256 x 256, zero at the start). The neurons fire in two passes over
+  the same read `u`: a first guess `z1 = relu(std1(u) + b)`, then `pre = std2(u + S z1) + b` and `z = relu(pre)`,
+  which is what the layer outputs and what the cap counts. So a neuron that fired in the first pass can suppress
+  or excite others in its head. This is one step of learned iterative sparse coding (LISTA, Gregor and LeCun
+  2010), a known method, not a new one. The output side is unchanged, so scores still split into neuron pairs.
+- Size: `S` adds 1,572,864 parameters, 25% of the original query and key weights (238% in total, 404% with a hidden
+  layer of 1,024).
+- Standardising: each pass has its own statistics. In the saved form the second pass folds into the weights, `S`
+  and the bias; the first pass needs a per-neuron scale and shift, kept as two buffers.
+- Who wrote it: sent to Opus 5.6 first and stopped by a safety classifier before any change; written by an Opus
+  5.5 agent with 61 tests. Applied by the main session; 556 tests pass, default-path fingerprint tests untouched.
+  (From here on architecture work goes straight to Opus 5.5: Eric, 01:30.)
+- Works with `--pin`, `--out-bias`, `--cap-mode control`, `--rate-cap-k` and `--enc-hidden`; refuses `--enc-rank`,
+  `--act jump`, `--fix-norm` and `--experts`. `firing_rates.py` counts the second pass; `reader_health.py`,
+  `compress_posthoc.py` and `reading_path.py --full` refuse such checkpoints.
+- Open before the screens: whether `S` learns anything at lr 1.2e-3, and whether it stays readable. `S` is dense,
+  so "neuron a suppresses neuron b" would need a threshold or a sparsity term; there is neither yet.
