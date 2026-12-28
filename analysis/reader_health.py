@@ -33,7 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from qkn.attn import attn_forward, block_inputs, get_attn, pattern_kl  # noqa: E402
 from qkn.cache import ActCache  # noqa: E402
-from qkn.neurons import rate_cap_penalty  # noqa: E402
+from qkn.neurons import rate_cap_penalty, refuse_hidden  # noqa: E402
 from train import build_from_args  # noqa: E402
 
 SKIP = 32  # query positions left out of the pattern KL, as in qkn.metrics.evaluate
@@ -266,6 +266,9 @@ def main() -> None:
     ap.add_argument("--threads", type=int, default=6)
     ap.add_argument("--out", default=None)
     a = ap.parse_args()
+    for name in a.ckpts:  # before any work: W x is not the whole read of a neuron with a hidden encoder layer
+        refuse_hidden(torch.load(Path(name) if name.endswith(".pt") else Path(name) / "ckpt_last.pt",
+                                 map_location="cpu"), "reader_health.py")
     torch.set_num_threads(a.threads)
     cache = ActCache(a.cache)
     layer = cache.meta["layer"]

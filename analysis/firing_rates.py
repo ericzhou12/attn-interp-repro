@@ -63,6 +63,9 @@ def signal(state: dict, x: torch.Tensor) -> torch.Tensor:
         u = torch.einsum("td,hnd->thn", x, state["W"])
     else:  # factored reader: U (P x)
         u = torch.einsum("thr,hnr->thn", torch.einsum("td,hrd->thr", x, state["P"]), state["U"])
+    if "W2" in state:  # hidden encoder layer (train.py --enc-hidden): + W2 gelu(V x + v0)
+        hid = torch.nn.functional.gelu(x @ state["V"].T + state["v0"])
+        u = u + torch.einsum("tk,hnk->thn", hid, state["W2"])
     return u + state["u_shift"] if "u_shift" in state else u
 
 
@@ -92,6 +95,8 @@ def trimmed_bias(state: dict, cache, rows, rate: torch.Tensor, cap: float, skip:
     the tokens at positions >= skip of the given sequences. Full-reader relu neurons only."""
     if "W" not in state or "u_shift" in state:
         raise SystemExit("--trim supports full-reader relu checkpoints only")
+    if "W2" in state:
+        raise SystemExit("--trim does not support checkpoints with a hidden encoder layer (train.py --enc-hidden)")
     W, b = state["W"].float(), state["b"].float().clone()
     over = (rate > cap).nonzero()                               # (k, 2): head, neuron
     if len(over) == 0:

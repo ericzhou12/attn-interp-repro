@@ -70,7 +70,7 @@ Checked on the real Qwen3-1.7B weights (Apple MPS, float32), all logged in `docs
   worse than the full design. The same reader with the projection trained does not train properly
   (0.492 / 0.0187, with dead key neurons). See `docs/REPORT.md`, "Cutting the cost".
 
-Checked only on tiny randomly initialised Qwen3 and Qwen3.5 models (330 tests, `bash scripts/check.sh`;
+Checked only on tiny randomly initialised Qwen3 and Qwen3.5 models (379 tests, `bash scripts/check.sh`;
 toy, they say nothing about real models):
 
 - The hand-written attention forward pass matches the library's output.
@@ -129,6 +129,19 @@ and a neuron held to a 7% firing rate cannot supply a constant. The vector start
 tokens, of the native vector minus what the neurons give once their biases are set, and is then trained at `--lr` with
 the biases and gains. It is counted in the parameter totals. With it, an attention score is no longer a sum over neuron
 pairs alone, so `pair_metrics.py`, `export_explorer.py` and `compress_posthoc.py` in `analysis/` refuse such checkpoints.
+
+`--enc-hidden H` gives each side (query neurons, key neurons) one hidden layer of width H shared by all its heads, and
+every neuron reads it as well as the residual stream: `u = W x + W2 gelu(V x + v0)`, then the usual standardising
+(with `--pin`), bias and ReLU (off by default; the run folder gets the suffix `_ench{H}`). This is a known idea, not a
+new one: a more expressive encoder for a sparse dictionary, which in sparse-autoencoder work closes part of the gap
+between the units a one-step linear encoder picks and the best ones (the "amortisation gap"). The output side is
+unchanged, so a score is still a sum over neuron pairs, but a neuron's input side is no longer one linear read of the
+residual stream. `W2` starts at zero, so the start is the same as without the option; `V` starts random with each
+hidden unit scaled to unit spread on the calibration tokens. `V` and `W2` train with the weight matrices
+(`--lr-mat`), `v0` with the biases, and all three are counted in the size (about 167% of native Q+K extra at
+H = 1024 for Qwen3-1.7B). It does not combine with `--enc-rank`, `--act jump` or `--fix-norm`.
+`analysis/reader_health.py`, `compress_posthoc.py` and `reading_path.py --full` read a neuron's input as `W x` alone
+and refuse such checkpoints; `firing_rates.py` counts the hidden read but refuses `--trim`.
 
 `finetune_e2e.py RUN_DIR --cache DIR --out OUT_DIR` continues a finished run with an end-to-end loss: the KL between
 the original model's next-token distribution and the patched model's, with the gradient going back through the frozen

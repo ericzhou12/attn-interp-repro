@@ -16,6 +16,9 @@ jump   the activation is ``z = ReLU(u) * [u > theta]`` with ``u`` the pre-bias v
        so a neuron that is on passes all of ``u`` instead of ``u - theta``.
 out_bias  a trained constant vector ``c`` per head is added: ``out = sum_a z_a * (g * D_a) + c``. The gain does
        not scale it. With it on, a query or key vector is no longer a sum over neurons alone.
+enc_hidden  H: one hidden layer per side, shared by its heads, gives every neuron a second read:
+       ``u = W x + W2 gelu(V x + v0)``, with ``W2`` (n_heads, n_neurons, H) starting at zero. A neuron's input
+       side is then no longer one linear read; its output side is unchanged. Full encoder and ReLU only.
 """
 from __future__ import annotations
 
@@ -62,10 +65,13 @@ class HeadNeurons(nn.Module):
     def __init__(self, d_model: int, n_heads: int, head_dim: int, n_neurons: int,
                  gain_min: float = 0.8, gain_max: float = 2.5, enc_rank: int | None = None,
                  freeze_proj: bool = False, pin: bool = False, act: str = "relu", jump_eps: float | None = None,
-                 out_bias: bool = False):
+                 out_bias: bool = False, enc_hidden: int | None = None):
         super().__init__()
         if act not in ("relu", "jump"):
             raise ValueError(f"act must be relu or jump, got {act}")
+        if enc_hidden is not None and (enc_rank is not None or act == "jump" or not enc_hidden > 0):
+            raise ValueError(f"enc_hidden must be positive and needs the full encoder and act relu, got enc_hidden "
+                             f"{enc_hidden}, enc_rank {enc_rank}, act {act}")
         if jump_eps is not None and not jump_eps > 0:
             raise ValueError(f"jump_eps must be positive, got {jump_eps}")
         self.d_model, self.n_heads, self.head_dim, self.n_neurons = d_model, n_heads, head_dim, n_neurons
@@ -89,6 +95,11 @@ class HeadNeurons(nn.Module):
             # u = W x + u_shift. Zero, except in a folded pinned module: there u has its mean taken off, which the
             # bias cannot absorb because a jump neuron outputs u itself.
             self.register_buffer("u_shift", torch.zeros(n_heads, n_neurons))
+        self.enc_hidden = enc_hidden
+        if enc_hidden is not None:  # drawn last, so every other tensor starts as it would without the option
+            self.V = nn.Parameter(torch.randn(enc_hidden, d_model) / d_model ** 0.5)
+            self.v0 = nn.Parameter(torch.zeros(enc_hidden))
+            self.W2 = nn.Parameter(torch.zeros(n_heads, n_neurons, enc_hidden))
 
     encoder_name = "W"  # the parameter whose rows are the neurons' read weights
 
@@ -98,14 +109,36 @@ class HeadNeurons(nn.Module):
         self.W = nn.Parameter(torch.randn(self.n_heads, self.n_neurons, self.d_model) / self.d_model ** 0.5)
 
     def encoder_params(self) -> list[nn.Parameter]:
-        """Encoder parameters that are trained."""
-        return [self.W]
+        """Encoder parameters that are trained (with enc_hidden also V, W2 and the hidden bias v0)."""
+        return [self.W] + ([self.V, self.W2, self.v0] if self.enc_hidden is not None else [])
+
+    def hidden(self, x: torch.Tensor) -> torch.Tensor:
+        """The shared hidden layer gelu(V x + v0), (..., enc_hidden)."""
+        return F.gelu(F.linear(x.to(self.V.dtype), self.V, self.v0))
+
+    @torch.no_grad()
+    def scale_hidden(self, x: torch.Tensor) -> None:
+        """Rescale V's rows so that each hidden unit's pre-activation V x has standard deviation 1 on the
+        calibration tokens x (n_tokens, d_model). Changes no output while W2 is zero."""
+        if self.enc_hidden is None:
+            raise ValueError("scale_hidden needs a module made with enc_hidden")
+        s1 = torch.zeros(self.enc_hidden, dtype=torch.float64)  # on the CPU: MPS has no float64
+        s2 = torch.zeros_like(s1)
+        for chunk in x.split(4096):
+            a = F.linear(chunk.to(self.V), self.V).cpu().double()
+            s1 += a.sum(0); s2 += a.pow(2).sum(0)
+        var = (s2 / len(x) - (s1 / len(x)).pow(2)).clamp_min(0)
+        self.V.mul_((1 / var.sqrt().clamp_min(1e-6)).to(self.V)[:, None])
 
     def _linear(self, x: torch.Tensor, b: torch.Tensor | None = None) -> torch.Tensor:
         """W x, or W x + b."""
         # neurons stay in their own dtype (float32) even if the frozen model runs in half precision
         w = self.W.reshape(self.n_heads * self.n_neurons, self.d_model)
         b = None if b is None else b.reshape(-1)
+        if self.enc_hidden is not None:  # plus W2 gelu(V x + v0)
+            x = x.to(w.dtype)
+            u = F.linear(x, w) + F.linear(self.hidden(x), self.W2.reshape(-1, self.enc_hidden))
+            return (u if b is None else u + b).unflatten(-1, (self.n_heads, self.n_neurons))
         return F.linear(x.to(w.dtype), w, b).unflatten(-1, (self.n_heads, self.n_neurons))
 
     def signal(self, x: torch.Tensor) -> torch.Tensor:
@@ -203,18 +236,20 @@ class HeadNeurons(nn.Module):
     def folded(self) -> "HeadNeurons":
         """The same eval-mode function without pinning: a new plain module, or this one if it is not pinned.
 
-        W <- W / std, and b <- b - mean / std. With the jump activation the threshold stays as it is and
+        W <- W / std (and W2 <- W2 / std), and b <- b - mean / std. With the jump activation the threshold stays as it is and
         -mean / std goes into ``u_shift`` instead."""
         if not self.pin:
             return self
         with torch.device("meta"):  # no random numbers drawn
             new = type(self)(self.d_model, self.n_heads, self.head_dim, self.n_neurons, self.gain_min, self.gain_max,
                              self.enc_rank, self.freeze_proj, act=self.act, jump_eps=getattr(self, "jump_eps", None),
-                             out_bias=self.out_bias)
+                             out_bias=self.out_bias, enc_hidden=self.enc_hidden)
         new = new.to(self.b.dtype).to_empty(device=self.b.device)
         std = (self.pin_var + PIN_EPS).sqrt()
         state = {k: v for k, v in self.state_dict().items() if not k.startswith("pin_")}
         state[self.encoder_name] = state[self.encoder_name] / std[..., None]
+        if self.enc_hidden is not None:
+            state["W2"] = state["W2"] / std[..., None]
         offset = "u_shift" if self.act == "jump" else "b"
         state[offset] = state[offset] - self.pin_mean / std
         new.load_state_dict(state)
@@ -256,9 +291,11 @@ class FactoredHeadNeurons(HeadNeurons):
 
 def make_neurons(d_model: int, n_heads: int, head_dim: int, n_neurons: int, enc_rank: int | None = None,
                  freeze_proj: bool = False, pin: bool = False, act: str = "relu",
-                 jump_eps: float | None = None, out_bias: bool = False) -> HeadNeurons:
+                 jump_eps: float | None = None, out_bias: bool = False, enc_hidden: int | None = None) -> HeadNeurons:
     """HeadNeurons, or FactoredHeadNeurons when ``enc_rank`` is given."""
     extra = dict(pin=pin, act=act, jump_eps=jump_eps, out_bias=out_bias)
+    if enc_hidden is not None:  # only the full encoder has it; a factored one is refused by the constructor
+        extra["enc_hidden"] = enc_hidden
     if enc_rank is None:
         if freeze_proj:
             raise ValueError("freeze_proj needs a factored encoder (enc_rank)")
@@ -271,6 +308,12 @@ def refuse_offset(ckpt: dict, script: str) -> None:
     """Stop a script that writes the output as a sum over neurons alone if a checkpoint has an output offset."""
     if any("c" in ckpt[side] for side in ("qn", "kn")):
         raise SystemExit(f"{script} does not support checkpoints with an output offset (train.py --out-bias)")
+
+
+def refuse_hidden(ckpt: dict, script: str) -> None:
+    """Stop a script that reads a neuron's input as ``W x`` alone if a checkpoint has a hidden encoder layer."""
+    if any("W2" in ckpt[side] for side in ("qn", "kn")):
+        raise SystemExit(f"{script} does not support checkpoints with a hidden encoder layer (train.py --enc-hidden)")
 
 
 def firing_rate_st(pre: torch.Tensor) -> torch.Tensor:
