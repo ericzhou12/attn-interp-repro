@@ -38,8 +38,11 @@ From the post's comparison table, Qwen3-1.7B layer 12, 100M tokens:
 | This repo, 7% cap, seed 1 | 0.0089 | 0.253 | (the other half of the pair above) |
 | This repo, 5% cap, seed 0 | 0.0105 | 0.297 | not run (needs a second 5% seed) |
 | This repo, before any training | | | 47.2% / 40.6% |
+| This repo, 7% cap, neuron inputs standardised (`--pin qk`), seed 0 | 0.0068 | 0.196 | not run |
 
-This repo's rows are AdamW, 16M cached tokens read 6.25 times. The 7% rows are 42% and 27% above the post's row, and the
+This repo's rows are AdamW, 16M cached tokens read 6.25 times. The last row is a changed recipe, not a reproduction: it
+standardises every neuron's input before its threshold, which the post does for key neurons only (see K-pinning under
+known differences, and "Lowering the KL" in `docs/REPORT.md`). The plain 7% rows are 42% and 27% above the post's row, and the
 5% row is 42% and 25% above its row. So the level does not reproduce, but the step from one row to the other does:
 tightening the cap from 7% to 5% raises next-token KL by 19% in both, and attention-pattern KL by 17% here against 18.5%
 in the post. The two seeds agree to within 1%, so the gap is not run-to-run noise. The two seeds share more neurons before training than after
@@ -67,7 +70,7 @@ Checked on the real Qwen3-1.7B weights (Apple MPS, float32), all logged in `docs
   worse than the full design. The same reader with the projection trained does not train properly
   (0.492 / 0.0187, with dead key neurons). See `docs/REPORT.md`, "Cutting the cost".
 
-Checked only on tiny randomly initialised Qwen3 and Qwen3.5 models (295 tests, `bash scripts/check.sh`;
+Checked only on tiny randomly initialised Qwen3 and Qwen3.5 models (297 tests, `bash scripts/check.sh`;
 toy, they say nothing about real models):
 
 - The hand-written attention forward pass matches the library's output.
@@ -193,7 +196,8 @@ and needs no model.
   statistics before its bias is applied, which the post says prevents dead key neurons. The reproduction runs
   in the table above were trained without it. It is now an option: `--pin k` standardises the key side as the
   post describes, and `--pin qk` both sides, which is this repo's extension. In 10M screens `--pin qk` lowered
-  both KLs by about 30% (`docs/LOG.md`); a 100M run is in progress.
+  both KLs by about 30%, and a 100M run with it reaches 0.196 / 0.0068 (attention pattern / next token), 23%
+  better than the plain runs and level with the post's attention-pattern KL. `--pin k` has not had a 100M run.
 - **Baselines** (QK transcoders, TopK variants, SAEs, MOLT) are not implemented.
 - **Pair metrics.** `analysis/pair_metrics.py` computes the post's pair metrics on centred scores. Median
   cancellation is 1.46 at the 7% cap (post: 1.60) and 1.33 at 5% (post: 1.43). The post's count of pairs for 80%

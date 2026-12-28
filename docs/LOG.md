@@ -1902,3 +1902,46 @@ exactly 7% of the counted tokens, and writes the result as a checkpoint.
   measured on 200 sequences is only known to a few tenths of a point.
 - Reading: the pinned design's gain does not come from neurons sitting above the cap. Next-token KL of the trimmed
   checkpoint is not measured yet (it needs the whole model; to be done on the GPU for the 100M checkpoint).
+
+### 2026-12-27: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --out runs/kl_100M/pin_qk --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --lr 6e-4 --pin qk`
+- variant: pinqk (256 neurons/head, full encoder W); neuron params 212.6% of native Q+K (13378560 stored, 13378560 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 100.00M training tokens (6.25 epochs over 16.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12`), 24576 held-out tokens
+- numbers: kl_next_token 0.006822, kl_attn_pattern 0.1956, attn_output_nmse 0.1069, q_neurons_active_per_token 16.88, k_neurons_active_per_token 16.68, q_dead_fraction 0, k_dead_fraction 0
+- results: `runs/kl_100M/pin_qk/results.json`
+
+### 2026-12-27: reading of the 100M standardised run (22:30)
+
+The run in the entry above, against the baseline (`runs/Qwen3-1.7B_L12_cap0.07_seed0`, 0.2531 / 0.00879) and the
+post's row (0.200 / 0.0062). Attention-pattern KL / next-token KL throughout.
+
+- result: **0.1956 / 0.00682**, 22.7% / 22.4% better than the baseline. Against the post: 2.2% under on
+  attention-pattern KL, 10.0% above on next-token KL (the baseline was 26.5% / 41.8% above).
+- curve at 10M, 20M, ... 100M: 0.2680, 0.2346, 0.2206, 0.2136, 0.2080, 0.2051, 0.2021, 0.1998, 0.1969, 0.1956
+  (next-token 0.00984, 0.00843, 0.00807, 0.00767, 0.00748, 0.00726, 0.00720, 0.00698, 0.00694, 0.00682). Firing
+  16.8 to 16.9 query and 16.4 to 16.7 key neurons per token at every check; no dead neurons. The baseline's curve
+  was 0.3953 ... 0.2531, so the lead shrinks from 32% at 10M to 23% at 100M.
+- firing rates: `python analysis/firing_rates.py runs/kl_100M/pin_qk runs/Qwen3-1.7B_L12_cap0.07_seed0 --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seqs 200 --batch-noise --trim ckpt_trimmed.pt --out runs/firing_rates_kl_100M.json`
+  (CPU). Both runs have trained on every cached sequence, so the rates are counted on seen text. Standardised run:
+  median rate 6.62% (Q) / 6.42% (K), 11.7% / 4.5% of neurons over 7%, largest 7.87%, firing above the cap 0.28% /
+  0.08% of all firing. Baseline: median 5.13% / 5.14%, none over. Batch noise as in the 10M check (0.88 / 0.79
+  points for the baseline, 0.29 / 0.28 for the standardised run when re-standardised per batch).
+- trimmed to the cap: 481 query and 93 key neurons had their bias lowered until they fire on exactly 7%. Evaluated
+  on the GPU with `python analysis/seen_vs_unseen.py runs/kl_100M/pin_qk --cache ~/.cache/qkn/Qwen3-1.7B_L12 --ckpt ckpt_trimmed.pt --groups 1 --out runs/kl_100M/pin_qk_trimmed_eval.json`:
+  **0.1959 / 0.00683** on the 24 held-out documents. So the result does not depend on neurons above the cap.
+- firing-count line: the 5% and 7% baselines at 100M (9.4 and 13.3 firing, 0.2971 and 0.2531) give a slope of
+  -0.47, close to the -0.49 of the 10M line. Firing 16.8 instead of 13.3 is then worth 10.2%; the run is 13.9%
+  better than that. No equal-firing matched pair exists at 100M, so this split rests on a two-point line.
+- seen against unseen: `python analysis/seen_vs_unseen.py runs/kl_100M/pin_qk --cache ~/.cache/qkn/Qwen3-1.7B_L12 --groups 4 --out runs/seen_vs_unseen_kl_100M_pin_qk.json`
+  (GPU, about 90 s). Held-out 0.1956 / 0.00682; four groups of 24 training sequences 0.1798 to 0.1907 (mean
+  0.1863) / 0.00505 to 0.00617 (mean 0.00567). So 4.8% / 16.9% better on training text. The baseline on the same
+  groups (`runs/seen_vs_unseen_seed0.json`): 2.7% / 9.5%. Gain over the baseline per training group: 24.0%, 25.2%,
+  24.1%, 23.9% on attention-pattern KL and 26.6%, 30.7%, 26.4%, 30.6% on next-token KL, against 22.7% / 22.4% on
+  held-out text.
+- Reading: the 10M result holds at full length, a little smaller. What it can show: standardising neuron inputs on
+  both sides brings this code to the post's attention-pattern KL at the same cap. What it cannot show: that the
+  post's recipe gives the post's number here, because the post standardises keys only (10M screen here: 12% / 10%,
+  no 100M run), uses its own optimizer and trains on fresh text. The wider seen-unseen gap suggests the 16M-token
+  cache now holds this design back, mostly on next-token KL; untested.
+- Started at 22:27: `bash scripts/screen.sh kl_r3 10e6 "pin_qk_obias|--pin qk --out-bias" "obias|--out-bias" "pin_qk_lr1.2e-3|--pin qk --lr 1.2e-3" "pin_qk_b2_lr1.2e-3|--pin qk --batch 2 --lr 1.2e-3" "pin_qk_wout3|--pin qk --w-out 3" "pin_qk_lr3e-4|--pin qk --lr 3e-4" "pin_qk_muon_6e-3|--pin qk --opt muon --lr-mat 6e-3"`.

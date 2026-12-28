@@ -1,16 +1,21 @@
 # Report: query and key neurons on one layer of Qwen3-1.7B
 
-Last updated: 2026-12-27 17:35.
+Last updated: 2026-12-27 22:30.
 
 **Change of goal, 17:15.** The aim is now the lowest KL to the base model at the post's 7% cap, not a
-smaller layer. The size figures below are relative to one layer's query and key matrices: the full
+smaller layer. That work is in "Lowering the KL (the current goal)". The size figures below are relative to one layer's query and key matrices: the full
 design at every layer would add about 11.5% to the whole model. The cost work in this report is
 finished and kept as background; what it found about firing counts is the yardstick for what comes next.
 Every number below is from the real Qwen3-1.7B weights unless it is marked toy.
 
 ## The short version
 
-- **The method works here, but not as well as the post reports.** Two full runs (7% cap, 100M
+- **Best result so far: 0.196 / 0.0068 at the 7% cap** (attention-pattern KL / next-token KL, 100M
+  token-steps, seed 0). The post's row is 0.200 / 0.0062, and the plain reproduction below reaches
+  0.253 / 0.0088. The one change is that each neuron's input is standardised before its threshold,
+  which the post does for key neurons and this run does for query neurons as well. It is a changed
+  recipe, not a reproduction of the post's row. See "Lowering the KL (the current goal)".
+- **The plain method works here, but not as well as the post reports.** Two full runs (7% cap, 100M
   token-steps, seeds 0 and 1) reach attention-pattern KL **0.253** and next-token KL **0.0088** and
   0.0089. The post's row is 0.200 and 0.0062, so these runs are 27% and 42% worse. I did not tune
   anything to close the gap.
@@ -18,11 +23,13 @@ Every number below is from the real Qwen3-1.7B weights unless it is marked toy.
   against the post's 0.237 and 0.0074, so 25% and 42% worse. Tightening the cap from 7% to 5% costs
   the same here as in the post (attention-pattern KL up 17% here and 18.5% there, next-token KL up
   19% in both). The trend between the two rows reproduces; the level does not.
-- **The gap is not explained yet.** It is not run-to-run noise (the two seeds agree to within 1%),
-  and re-reading the same 16M tokens accounts for about 3% of it at most. The other known
-  differences are untested. The post's appendix (read on 2026-12-27) confirms this is the same
-  method trained with a different recipe: its optimizer for the weight matrices and its
-  standardising of key pre-activations are not implemented here. Nothing was rerun for that.
+- **Most of the gap goes away with one step those runs left out.** It was never run-to-run noise
+  (the two seeds agree to within 1%). The post's appendix (read on 2026-12-27) lists two things the
+  reproduction runs lack: standardising of key pre-activations, and a different optimizer for the
+  weight matrices. With standardising on both sides the gap goes from 27% / 42% to -2% / +10%. The
+  post's own version (keys only) has been run for 10M token-steps only, where it gives a third of
+  that gain, so this does not show that the post's recipe gives the post's number here. The
+  optimizer is still untested in the post's form.
 - **Swapping in the rebuilt layer costs 14% of what deleting the layer's attention costs** (0.0088
   against 0.0625 nats of next-token KL). That is the fairest one-line summary of fidelity.
 - **Scores are not short lists.** About 177 neuron pairs are active for a typical score, and the
@@ -78,7 +85,7 @@ Every number below is from the real Qwen3-1.7B weights unless it is marked toy.
 | Learning-rate check | Done. 6e-4 chosen before any long run |
 | Reference controls (what crude changes to this layer cost) | Done |
 | Seed 0, 7% cap, 100M token-steps | **Done: 0.253 / 0.0088** |
-| Why it is worse than the post | Open. One cause ruled out (see below) |
+| Why it is worse than the post | Mostly answered at 22:20: the runs lacked the standardising step. With it on both sides the gap is -2% / +10% (it was 27% / 42%). The post's keys-only version and its optimizer are not run at full length |
 | Cost comparison, round 1 (six designs, 10M token-steps each) | **Done.** Best cheap design: rank-64 reader, 69% of the original size |
 | Seed 1, 7% cap, 100M token-steps | **Done: 0.253 / 0.0089**, the same as seed 0 |
 | Two-seed stability, with a before-training control | **Done: 19.1% / 26.4%** after training, 47.2% / 40.6% before |
@@ -100,7 +107,12 @@ Every number below is from the real Qwen3-1.7B weights unless it is marked toy.
 | Two more caps per reader (5% and 10%; 10M each) | **Done.** Each reader is a straight line against firing count. The cheap reader at a 10% cap equals the full design at 7% (0.379 / 0.0142 against 0.379 / 0.0141) at a third of the size |
 | Cheap frozen reader at a 10% cap, 100M token-steps | **Done: 0.272 / 0.0100** with 18 neurons firing. 7% / 13.5% behind the full design at the 7% cap (13 firing), at a third of the size. Level in short runs, behind from 30M on |
 | Where a cheaper reading path could come from, and a counting baseline | **Done** (measurements, no training). One shared projection for all heads loses half of what per-head rank 64 loses; rebuilding attention from token identity alone gets 1.35 against the neurons' 0.25 |
-| Lowest KL at the 7% cap (the new goal) | Starting. See "Next" under "Cutting the cost" |
+| Lowest KL at the 7% cap: 15 screens of training settings and options (10M each) | **Done.** Standardising each neuron's input on both sides is 30% / 32% better (0.267 / 0.0096 against 0.379 / 0.0141). Half of that is firing more neurons under the same cap |
+| Why unstandardised neurons stay under the cap | **Done.** The cap acts on a per-batch rate that moves by 1 point between batches; neurons settle 2 to 3 standard deviations under it |
+| Standardised design at 100M token-steps | **Done: 0.196 / 0.0068**, 23% better than the baseline on both numbers and at the post's attention-pattern KL (0.200 / 0.0062). Unchanged when every neuron is trimmed to the cap (0.196 / 0.0068) |
+| Does the standardised design memorise the cached text | **Done.** A little more than the baseline: 4.8% / 17% better on training text than on held-out text, against 2.8% / 10% |
+| A constant vector per head (`--out-bias`) | Option built; first screens running. It takes the starting KL from 4.69 to 1.77 |
+| Seven screens on top of the standardised design (10M each) | Running since 22:27 |
 | Cost round 3: 512 neurons on the cheap reader | Taken out of the queue until the cheap reader trains properly over a long run |
 
 ## What the two numbers mean
@@ -784,13 +796,131 @@ from "trains better". Candidates, in the order I would try them: the post's own 
 (its optimizer and its standardising of key pre-activations), end-to-end training on the model's
 output, an activation without shrinkage, and more updates or more data.
 
+### Lowering the KL (the current goal)
+
+The aim since 17:15 on 2026-12-27: the lowest KL to the original model at the post's 7% cap, with the
+full design (256 neurons per head). Each idea gets a 10M-token-step screen against the same baseline
+(0.379 / 0.0141, 11.9 neurons firing per token); what wins gets a 100M run before it is believed.
+Seed 0 throughout, one seed each; two seeds of the baseline differ by about 1%.
+
+**1. What the screens found** (`runs/kl_r1`, `runs/kl_r2`; 10M token-steps each).
+
+| Change from the baseline | Attention-pattern KL | Next-token KL | Neurons firing | Against the baseline |
+|---|---|---|---|---|
+| none (batch 8, lr 6e-4) | 0.379 | 0.0141 | 11.9 | |
+| **inputs standardised on both sides** (`--pin qk`) | **0.267** | **0.0096** | 16.7 | **-30% / -32%** |
+| keys standardised only (`--pin k`) | 0.334 | 0.0126 | 14.3 | -12% / -10% |
+| standardised, with the no-shrinkage activation (`--act jump`) | 0.317 | 0.0119 | 14.0 | -16% / -16% |
+| batch 2 at twice the learning rate | 0.349 | 0.0129 | 9.8 | -8% / -8% |
+| batch 2, twice the rate, output weight 3x | 0.357 | 0.0117 | 9.9 | -6% / -17% |
+| output term weighted 3x / 10x | 0.385 / 0.395 | 0.0129 / 0.0120 | 12.2 / 12.8 | +2% / -8%, +4% / -15% |
+| Muon optimizer for the matrices (best of three rates) | 0.393 | 0.0147 | 9.0 | +4% / +5% |
+| weight matrices held at their starting size (`--fix-norm`) | 0.377 | 0.0139 | 11.9 | no change |
+
+- **Standardising is the one large gain.** Before a neuron's threshold is applied, its input is rescaled
+  so that over tokens it has mean 0 and spread 1. The threshold then sets how often the neuron fires
+  directly, whatever happens to the weights. This is the post's "K-pinning", which it applies to keys;
+  applying it to queries as well is this repo's extension and is worth twice as much again. It is batch
+  normalisation of the neuron's input, a method from 2015, not a new idea. After training it is folded
+  into the weights, so the saved neurons are plain ReLU neurons of the same form as before.
+- **More updates per token help a little**, if the learning rate rises with them (batch 2, twice the
+  rate: 8% better). Not yet tried together with standardising.
+- **The loss weight trades one KL for the other.** Weighting the output term more buys next-token KL
+  (the number that means capability lost) with attention-pattern KL.
+- **Muon, fixed weight sizes and the no-shrinkage activation did not help** at the settings tried. The
+  Muon here is the plain one applied per head, not the post's variant.
+
+**2. Why standardising helps: two effects of about equal size** (`analysis/firing_rates.py`).
+
+- **The baseline leaves a third of its firing allowance unused, because the cap is enforced on a noisy
+  measurement.** The penalty looks at each neuron's firing rate on one batch. That rate moves by about
+  1 percentage point from batch to batch, so a neuron averaging 7% would be over the cap, and pushed
+  down, on half its batches. Neurons settle where they are rarely over: 4.7% after 10M token-steps and
+  5.2% after 100M. Every unstandardised run sits 2.1 to 2.9 standard deviations of that noise under its
+  cap, at a 7% cap or a 10% one, and a small batch (more noise) sits lower still.
+- **Standardising on each batch removes most of the noise** (0.27 points instead of 0.98), so neurons
+  can sit at 6.5% and the layer fires 16.7 neurons per token instead of 11.9, under the same rule.
+- **That is half the gain.** By the firing-count line of part 6 above, firing 16.7 instead of 11.9
+  is worth about 15%. The cleanest matched pair is the unstandardised run at a 10% cap, which fires
+  the same number of neurons: the standardised run at 7% is 16% / 18% better than it. So the rest is
+  better neurons at equal firing, not more firing.
+- **The cap is respected on average, and exactly if asked.** Standardised neurons sit at the cap, so
+  on text the run never saw about one neuron in eight is slightly over 7% (the largest at 8.0%); no
+  baseline neuron is. Lowering those neurons' thresholds until each fires on exactly 7%
+  (`--trim`) changes attention-pattern KL from 0.2673 to 0.2678.
+
+**3. The full-length run** (`runs/kl_100M/pin_qk`: 100M token-steps, seed 0, 7% cap).
+
+| Run | Attention-pattern KL | Next-token KL | Neurons firing (Q / K) |
+|---|---|---|---|
+| Baseline | 0.253 | 0.0088 | 13.2 / 13.4 |
+| **Inputs standardised on both sides** | **0.196** | **0.0068** | 16.9 / 16.7 |
+| The same, every neuron trimmed to the cap | 0.196 | 0.0068 | 16.6 / 16.2 |
+| The post's row | 0.200 | 0.0062 | not given here |
+
+- **23% better than the baseline on both numbers** (22.7% / 22.4%), with no dead neurons. It passed
+  the baseline's final result after 20M token-steps (0.235 / 0.0084) and was still falling slowly at
+  the end (0.1969 to 0.1956 over the last 10M).
+- **The lead is smaller than in the short screen** (30% / 32% there). With more training the
+  baseline's neurons creep towards the cap (median rate 4.7% at 10M, 5.2% at 100M), which closes
+  part of it.
+- **About half of the gain is again firing more.** 16.8 neurons against 13.3 is worth about 10% by
+  the firing-count line (slope taken from the 5% and 7% baselines at this length); the other 14% is
+  better neurons at equal firing. There is no equal-firing matched pair at this length, so the split
+  rests on that line.
+- **The result does not depend on neurons over the cap.** On 200 cached sequences 11.7% of query
+  neurons and 4.5% of key neurons fire above 7% (the largest at 7.9%). Lowering those 574 thresholds
+  until each neuron fires on exactly 7% gives 0.1959 / 0.00683 against 0.1956 / 0.00682. One caveat:
+  a 100M run has seen every cached sequence, so these rates were counted on text it trained on.
+- **Against the post: level on attention-pattern KL (2% under), 10% above on next-token KL.** The
+  baseline was 27% and 42% above. This is not a reproduction of the post's row: the post standardises
+  keys only, uses its own optimizer and trains on fresh text; this run standardises both sides, uses
+  AdamW and re-reads 16M tokens. Keys only was 12% / 10% better than the baseline in a 10M screen
+  and has not had a full-length run.
+- **It fits the training text a little more than the baseline does** (`analysis/seen_vs_unseen.py`,
+  four groups of training sequences against the held-out documents). On training text its
+  attention-pattern KL is 4.8% lower than on held-out text and its next-token KL 17% lower; for the
+  baseline those are 2.8% and 10%. Put another way, the gain over the baseline is 24% to 25% and 27%
+  to 31% on training text, and 23% / 22% on held-out text. So some of what is left of the gap to the
+  post, mostly in next-token KL, may come from re-reading the same 16M tokens 6.25 times. That is a
+  guess until a run on more text tests it.
+
+**4. A second lead: the neurons have no way to produce a constant** (`analysis/constant_part.py`).
+
+- Qwen3 normalises each head's query and key vector before the dot product, so only direction counts.
+  After that normalisation, **half of each head's query vector and four fifths of its key vector is
+  one constant vector**, the same on every token. It sets the head's default pattern and how sharp
+  the pattern is.
+- A neuron capped at 7% cannot supply a constant, and the module has no constant term. The trained
+  neurons do not reproduce it: after 100M token-steps their vectors are at a cosine of 0.39 to 0.44
+  to the original ones, and two thirds (queries) to five sixths (keys) of the difference is a single
+  constant vector per head.
+- **The missing constant is why training starts worse than uniform attention.** The starting KL is
+  4.69 (uniform attention: 3.05). Adding one fixed vector per head takes it to 1.77 with no training.
+- **This does not show the final KL would be lower.** The neurons reach 0.25 without a constant, by
+  some other route whose cost is unknown, and adding the constant to an already trained checkpoint
+  makes it much worse (2.16), as expected for neurons trained without one.
+- A constant output vector is standard in sparse autoencoders (the decoder bias). It is not part of
+  this method, so a run with it is a changed design: one always-on vector per head, 128 numbers,
+  outside the firing cap. The option is built (`--out-bias`, off by default) and not yet run.
+
+**5. Next.** Running now (`runs/kl_r3`, seven 10M screens): the constant vector with and without
+standardising, and on the standardised design a higher and a lower learning rate, batch 2, the
+output weight and Muon. Then a 100M run of the best combination, a 100M run of the post's keys-only
+version as a matched control, and a run on a cache twice the size to test the repeated-text guess.
+Still unbuilt: training on the model's final output directly (end-to-end, known from
+sparse-autoencoder work), which targets next-token KL itself and needs the whole model in the loop.
+
 ## How this differs from the post
 
 - **Repeated data.** Layer inputs for 16M tokens are saved once and reused, so a 100M-token-step run
   makes 6.25 passes over the same 16M tokens. Evaluation is always on documents never trained on.
 - **Optimizer.** AdamW here for everything. The post uses NorMuonH per head for the weight matrices
   (orthogonalised updates, each head's matrix held at its starting norm) and AdamW for biases and gains.
-- **No standardising of key pre-activations** (the post's K-pinning).
+  A plain per-head Muon was screened and was worse than AdamW.
+- **Standardising of key pre-activations** (the post's K-pinning) is not in the reproduction runs. It
+  now exists as an option and is the main result of "Lowering the KL": applied to both sides, a
+  100M run reaches 0.196 / 0.0068.
 - **Schedule.** Both warm up for 2%, hold, and cool down over the last quarter. The post adds an
   inverse-square-root decay; this repo holds the rate flat and cools with a cosine.
 - **Hyperparameters.** Loss weights, batch size and the rate-penalty weight are my first guesses.
