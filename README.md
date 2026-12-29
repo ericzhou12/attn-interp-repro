@@ -52,7 +52,10 @@ and controller. That design is 238% of the original query and key size against 2
 post's rows. Training the same design on 32M cached tokens in place of 16M did not help (0.0053 / 0.157, and no change on a
 larger sample of fresh text), so the repetition is not what limits it. That larger sample also shows that the 24 held-out
 documents are harder than typical text: on 192 sequences it never read, the last row scores 0.0047 / 0.154. The order of
-the rows is the same on both. See "Lowering the KL" in `docs/REPORT.md`. The plain 7% rows are 42% and 27% above the post's row, and the
+the rows is the same on both. Training it twice as long (200M token-steps) lowers both numbers by about 3% and 4%
+(0.0051 / 0.152 held-out, 0.0046 / 0.149 on the fresh sequences), so length is a weak lever. The gains above are a
+trade against how readable a score is (the pair counts just given), and whether the second design is better at equal
+readability has not been measured. See "Lowering the KL" in `docs/REPORT.md`. The plain 7% rows are 42% and 27% above the post's row, and the
 5% row is 42% and 25% above its row. So the level does not reproduce, but the step from one row to the other does:
 tightening the cap from 7% to 5% raises next-token KL by 19% in both, and attention-pattern KL by 17% here against 18.5%
 in the post. The two seeds agree to within 1%, so the gap is not run-to-run noise. The two seeds share more neurons before training than after
@@ -80,7 +83,7 @@ Checked on the real Qwen3-1.7B weights (Apple MPS, float32), all logged in `docs
   worse than the full design. The same reader with the projection trained does not train properly
   (0.492 / 0.0187, with dead key neurons). See `docs/REPORT.md`, "Cutting the cost".
 
-Checked only on tiny randomly initialised Qwen3 and Qwen3.5 models (579 tests, `bash scripts/check.sh`;
+Checked only on tiny randomly initialised Qwen3 and Qwen3.5 models (605 tests, `bash scripts/check.sh`;
 toy, they say nothing about real models):
 
 - The hand-written attention forward pass matches the library's output.
@@ -164,7 +167,7 @@ converted to bias units with the slope of a Gaussian's tail at the cap, so each 
 tokens on average. Unpinned biases are held in units of each neuron's running spread around its running mean. This is
 the fixed-sparsity idea of TopK and BatchTopK sparse autoencoders (the threshold comes from the data, not a penalty),
 applied per neuron instead of per token. Checkpoints are unchanged. It does not combine with `--act jump`.
-`finetune_e2e.py --train all` still uses the penalty.
+`finetune_e2e.py --train all` uses the penalty by default and the same controller with `--cap-mode control`.
 
 `--experts E` (off by default; suffix `_exp{E}`) makes the layer a mixture of experts. This is not new: it is the
 idea of Switch sparse autoencoders, where a router picks one of several expert dictionaries per input (there slightly
@@ -200,7 +203,10 @@ from the cached token ids, because the cached block inputs are the normed residu
 unnormed one. The next-token KL is taken at `--kl-positions` (256) random positions per sequence from position 32 on, so
 that the 152k-wide unembedding is computed only there. `--train dec` (default) trains only the neurons' output side
 (`D`, `g`, and `c` if there is one), so which neurons fire on which tokens does not change; `--train all` trains every
-neuron parameter in its folded form with the rate penalty. The first evaluation must reproduce the run's own last one.
+neuron parameter in its folded form, with the rate penalty or, with `--cap-mode control`, with `train.py`'s controller
+moving the biases after every step (they then get no gradient). The learning rate warms up over `--warmup` tokens and
+then falls to zero on a cosine. The first evaluation must reproduce the run's own last one, and with `--lr 0` so must
+the final one (under the controller it is only reported, because the controller still moves the biases).
 The output folder is laid out like a `train.py` run, so the analysis scripts read it; its checkpoint keeps the source
 run's args, with the fine-tune's settings under `finetune_e2e`.
 
@@ -236,11 +242,17 @@ saves fresh sequences from just after the cache as a larger test set),
 `analysis/links_by_layer.py` (how many strong links the original model has at each layer),
 `analysis/lateral_matrix.py` (what the second pass of a `--lateral` run does: which neurons adjust which, and how
 often a neuron is held back or pushed up), `analysis/lateral_ablation.py` (the same layer re-measured with parts of
-the second pass switched off) and `analysis/veto_examples.py` (text to read: which neuron cancels which, and where).
+the second pass switched off), `analysis/veto_examples.py` (text to read: which neuron cancels which, and where) and
+`analysis/idle_firings.py` (how many query-neuron firings change nothing in their attention row: each firing removed
+alone, then the least useful share removed at once, with random removal as the control).
 
 `bash scripts/train_guarded.sh OUT_DIR [train.py flags]` trains one run and stops it if held-out
 attention-pattern KL rises at two evals in a row and is more than 5% above the run's best eval. It keeps
 a checkpoint from every eval.
+
+`bash scripts/read_run.sh RUN_DIR CACHE_DIR` reads a finished full run the standard way: it lowers every neuron to
+the cap (`ckpt_trimmed.pt`), then scores the trimmed checkpoint on the held-out documents and, if the cache folder
+has them, on the fresh sequences. Only trimmed numbers count for a run trained with `--cap-mode control`.
 
 `python3 analysis/summary.py` prints one line per run under `runs/` (design, size, tokens, both KLs),
 and needs no model.

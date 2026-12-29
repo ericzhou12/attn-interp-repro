@@ -3067,3 +3067,165 @@ Added at 13:03, three follow-ups on the same question.
   with the run (the cooldown is its last quarter), so this is a run twice as long, not the 100M run continued; one
   seed; nothing about other designs.
 - Started at 13:07 (log `runs/kl_200M/lat_capctl_32M.log`, written by the wrapper).
+
+## 2026-12-28: back to architecture changes (16:23)
+
+- Eric, at about 16:15, on the 32M-cache run and the 200M run: more architecture changes were what he asked for,
+  and these two runs are redundant testing. He is right: both vary the amount of training of a design that already
+  had its full-length result. I had held architecture work back since 03:42, when a permission check stopped the
+  agent for the extra refinement passes, and filled the GPU with these runs while my question to him was open. His
+  message answers that question. The 200M run is left to finish (about 30 minutes remain of 3 h 45 min, and the
+  agents below cannot use the GPU while they build); no further runs of that kind.
+- Three options are being built now, each by an Opus 5.5 agent in its own worktree, on the CPU, tests on toy models
+  only. None is a new idea in itself; each is new for these neurons.
+  1. `--lateral-steps N`: N refinement passes in place of one, with a separate matrix per pass (`--lateral-tied` to
+     share one). This is learned iterative sparse coding with more than one step (Gregor and LeCun 2010).
+  2. `--cross-head`: every neuron also writes to the other heads of its side, through new output vectors that start
+     at zero. Reason to try it: KL follows the number of neurons firing per token in a head, the cap fixes that at
+     about 18, and every neuron already reads the same input, so sharing detectors across heads raises what each
+     head receives without any neuron firing more often. Closest known thing: one dictionary shared across several
+     outputs (crosscoders, cross-layer transcoders). Known cost before it is run: a score becomes a sum over far
+     more neuron pairs, and the layer grows by about 150% of the original query and key size. The pair count will be
+     measured and reported beside any KL gain; the firing-count line does not apply to it as it stands, because
+     firing per neuron is unchanged while what reaches each head is not.
+  3. End-to-end fine-tuning of every neuron parameter on next-token KL, with the cap held by the controller
+     (`finetune_e2e.py --train all --cap-mode control`). So far only the output side was trained this way (1% gain,
+     which neurons fire held fixed). Known from sparse autoencoders (end-to-end dictionary learning, 2024), where it
+     lowers the downstream loss at equal sparsity and moves the reconstruction away from the original activations;
+     here that would show as attention-pattern KL getting worse while next-token KL improves, so both are reported.
+- How each is judged: one 10M token-step screen on top of the best design (trimmed to the cap, against 0.211 /
+  0.0074), then a 100M run only for a clear gain. The fine-tune starts from the finished 100M run and is compared
+  with that run on the held-out documents and the fresh sequences.
+
+## 2026-12-28: two of the three builds stopped; checks on data in hand before building more (16:32)
+
+- Eric, a few minutes after the entry above: not architecture changes because he asked for them, and what he means
+  is ideas that are different in kind, not "tune this knob and change this knob". I had started the three builds
+  within minutes of his first message without testing them against what the runs already show. Stopped at about
+  16:26, a few minutes in, nothing of theirs used:
+  - `--lateral-steps N`: a knob (the number of passes), and the encoder side already shows shrinking returns (a
+    hidden layer four times as wide: 2%; second pass plus hidden layer: 3%).
+  - `--cross-head`: every head would receive about 290 active neurons in place of 18, so its gain would be the gain
+    of more terms per score, the trade Eric already called uninteresting for the cap.
+  The end-to-end fine-tune of all neuron parameters is still being built: it changes what is optimised.
+- Three further ideas checked against saved results and the best checkpoint (`runs/kl_100M/lat_capctl`,
+  `ckpt_trimmed.pt`), no training, and dropped:
+  - Moving neurons from easy heads to hard ones. Per-head attention-pattern KL runs from 0.060 to 0.252
+    (`runs/per_head_kl_kl_100M_lat_capctl.json`). With KL per head proportional to (neurons firing)^-0.49, the best
+    split of the same total predicts 2.1% lower mean KL (136 to 357 neurons per head). Not worth a ragged layout.
+    This says nothing about next-token KL, where heads may weigh differently.
+  - Aiming at the worst rows. The worst tenth of attention rows holds 25.8% of the KL (median row 0.130, mean
+    0.157, 99th percentile 0.555), so the error is spread over all rows.
+  - A wider internal space for each head than its 128 dimensions (possible in principle, because both sides of the
+    dot product are replaced). The neurons' unit write directions do not fill the space they have: 90% of their
+    energy is in 50 of 128 dimensions on the query side and 48 on the key side (random directions: 85), and two
+    neurons of a head are at a mean |cosine| of 0.23 / 0.16 (random: 0.07). Room is not what limits them. The
+    crowding is probably the constant part every neuron has to carry (part 4 of the report); not checked here.
+- Reading: the remaining error is a broad floor set by about 18 neurons firing per token and head, not a defect in
+  one place. A useful change has to make each firing count for more.
+- The idea being tested next, by measurement first: a query neuron reads only its own token, so it fires wherever
+  its trigger is, whether or not an earlier token holds anything it would pick out, and that firing still uses its
+  cap. If many firings are like that, a second pass that also sees which key neurons fired earlier in the sequence
+  could keep the neuron silent there and spend the allowance where it changes the pattern. I do not know of this
+  being done; it is specific to attention. `analysis/idle_firings.py` (new, 8 toy tests, checked against
+  `qkn.credits.attention_without`) removes each query firing on the held-out documents one at a time and records
+  how much of the row's attention moves and how much worse the row matches the original; then it removes the least
+  useful 10% to 50% at once, with random removal as the control. Running on the CPU on `runs/kl_100M/lat_capctl`,
+  24 documents. Decision rule set before the result: if removing the least useful 30% at once costs more than a few
+  percent of KL, there is no allowance to win back and the idea is dropped.
+
+## 2026-12-28: idle query firings measured; two more ideas dropped; the end-to-end fine-tune is built (16:40)
+
+**Idle query firings** (`analysis/idle_firings.py`, started 16:31, CPU).
+- command: `HF_HUB_OFFLINE=1 python analysis/idle_firings.py runs/kl_100M/lat_capctl --cache ~/.cache/qkn/Qwen3-1.7B_L12 --docs 24 --out runs/idle_firings_kl_100M_lat_capctl.json`
+- model and data: Qwen/Qwen3-1.7B layer 12, `ckpt_trimmed.pt` of the best 100M run, the 24 held-out documents, query
+  positions from 32 on. 6,789,934 query firings (17.8 per token and head). Rows rebuilt head by head give
+  attention-pattern KL 0.15725, the layer's own forward pass 0.1573 on every document (checked by the script).
+- One firing removed at a time: the median firing moves 3.65% of its row's attention (10th percentile 0.8%, 90th
+  9.9%); 1.3% / 13.1% / 65.0% of firings move under 0.1% / 1% / 5%. 31.2% leave the row no worse against the
+  original when removed; the top tenth of firings carries 62% of the summed benefit and the top half 98%.
+- Removed at once, no retraining (attention-pattern KL against 0.1573):
+
+| Share removed | Least moved | Least benefit | At random |
+|---|---|---|---|
+| 10% | 0.1587 (+0.9%) | 0.1564 (-0.5%) | 0.1851 (+17.7%) |
+| 20% | 0.1660 (+5.6%) | 0.1791 (+13.9%) | 0.2211 (+40.6%) |
+| 30% | 0.1787 (+13.6%) | 0.1994 (+26.8%) | 0.2690 (+71.1%) |
+| 50% | 0.2333 (+48.3%) | 0.2505 (+59.3%) | 0.4314 (+174.3%) |
+
+- Reading: about a tenth of query firings can go at no cost, not a third. By the rule set before the result (30%
+  removed must cost no more than a few percent) the context-aware query neuron is dropped: with a perfect gate it
+  could win back about 10% of one side's firing, a few percent of KL at most by the firing-count line.
+- Two things the numbers add. The firings lean on each other: singly, 31% look spare; together the same kind of
+  firing costs 27% at a 30% cut, and ranking by single-firing benefit is worse than ranking by how much the row
+  moves from 20% on. So single-firing credit overstates what is spare, which fits the cancellation measured in part
+  7 of the report. And idleness is not a property of some neurons: the idle share per neuron runs from 8% (10th
+  percentile) to 19% (90th), per head from 10% to 21%, so there is no set of wasteful neurons to re-seed either.
+  Rows parked on one token (original attention above 0.9) hold 1% of the firings.
+- What it cannot show: nothing was retrained, so this is what the trained layer leans on, not what a layer trained
+  with a gate would do. Query side only; a key firing no later token attends to was not counted.
+
+**Does a row's error depend on how many neurons fired on its token?** (scratch script, 12 held-out documents, same
+checkpoint, CPU.) Query neurons firing per token and head: 9 / 13 / 17 / 21 / 29 at the 5th / 25th / 50th / 75th /
+95th percentile. Rows with few firing neurons are the good ones: mean KL 0.103 with 0 to 7 firing, 0.144 with 15 to
+17, 0.205 with 25 to 29, 0.239 with 30 or more. Correlation of row KL with the count 0.29 (0.32 within heads), with
+the original row's entropy 0.23 (0.49 within heads). The layer already puts more neurons on spread-out rows and those
+rows are still the worst. So giving every token about the same number of firing neurons (a per-token balance on
+top of the per-neuron cap) would move firing from hard rows to easy ones. Dropped without a build.
+
+**End-to-end fine-tune of all neuron parameters: built** (Opus 5.5 agent, 13 minutes, CPU, toy models only;
+applied to the main checkout by the main session; `tests/test_finetune_capctl.py`, 18 tests on both toy models).
+- `finetune_e2e.py --train all --cap-mode control`: W, S, D and the gains train on next-token KL plus the two local
+  terms; the biases get no gradient and train.py's own controller moves them after every step. New: `--cap-gain`,
+  `--warmup TOKENS` (linear warmup, then cosine to zero), and with `--lr 0` a check that the final evaluation
+  reproduces the run's own.
+- The agent's choice on standardising: a saved checkpoint is already folded, and the fine-tune trains that folded
+  form without restoring per-batch standardising, so the function trained is the function evaluated and saved. The
+  first pass's fixed scale and shift do not follow W and S; the controller runs on its rule for unstandardised
+  neurons, which the run was not trained with. Toy check: rates held at 0.196 to 0.2015 against a 0.2 cap while W
+  moved about 10% (the penalty at the same settings: 0.149 to 0.160). All toy numbers.
+- Not verified: anything on the real model (speed, memory, whether the controller holds at this scale).
+- Plan for the first real run, after the 200M run frees the GPU: from `runs/kl_100M/lat_capctl`, lr 5e-5 (the
+  rate at which the output-side fine-tune gained 1%), 2M tokens, next-token weight 50 as in the earlier fine-tunes.
+  Read on the held-out documents and the fresh sequences, trimmed to the cap, against the run's own trimmed
+  numbers (0.1573 / 0.00548; fresh 0.1541 / 0.00478). If it gains, the matched control is the same fine-tune with
+  the next-token weight at zero, to separate the objective from 2M more tokens under a controller.
+  Expected, written before it runs: next-token KL lower, attention-pattern KL level or slightly higher. From the
+  row check above, the pattern KL charges most for spread-out rows. My guess, not measured: an error in the
+  weights of a row that averages many tokens changes the layer's output less than the same error in a sharp row,
+  so an objective that looks at the output has room to trade those. I do not have a number.
+
+### 2026-12-28: Qwen/Qwen3-1.7B layer 12, cap 0.07, seed 0
+
+- command: `python train.py --out runs/kl_200M/lat_capctl_32M --cache ~/.cache/qkn/Qwen3-1.7B_L12_32M --seed 0 --lr 1.2e-3 --pin qk --lateral --cap-mode control --tokens 200e6`
+- variant: pinqk_capctl_lat (256 neurons/head, full encoder W, two passes with lateral weights S); neuron params 237.6% of native Q+K (14951424 stored, 14951424 trained)
+- data: HuggingFaceFW/fineweb sample-10BT, 200.00M training tokens (6.25 epochs over 32.00M unique cached tokens from `~/.cache/qkn/Qwen3-1.7B_L12_32M`), 24576 held-out tokens
+- numbers: kl_next_token 0.005002, kl_attn_pattern 0.1486, attn_output_nmse 0.07987, q_neurons_active_per_token 18.34, k_neurons_active_per_token 18.3, q_dead_fraction 0, k_dead_fraction 0
+- results: `runs/kl_200M/lat_capctl_32M/results.json`
+
+## 2026-12-28: the best design at 200M token-steps, read (19:15)
+
+- Run: `runs/kl_200M/lat_capctl_32M` (command in the 12:52 entry), Qwen/Qwen3-1.7B layer 12, seed 0, 7% cap, 32M
+  cache (6.25 readings of each token), 13:07 to 16:55, no early stop. Matched run: `runs/kl_100M/lat_capctl_32M`,
+  the same in everything but length.
+- Read with `bash scripts/read_run.sh runs/kl_200M/lat_capctl_32M ~/.cache/qkn/Qwen3-1.7B_L12_32M` (its first real
+  use; 18:47 to 19:14, longer than the 15 minutes its header says, which I will correct). Trim: 2,341 query and
+  1,085 key thresholds lowered; firing after the trim 17.67 / 17.54 per token on other sequences (the 100M run:
+  17.71 / 17.54), so the two are compared at equal firing.
+
+| Trimmed to the cap (attention-pattern KL / next-token KL) | 100M token-steps | 200M token-steps | Change |
+|---|---|---|---|
+| As trained, held-out documents | 0.1541 / 0.00524 | 0.1486 / 0.00500 | -3.6% / -4.6% |
+| Trimmed, 24 held-out documents | 0.1565 / 0.00532 | 0.1521 / 0.00514 | -2.8% / -3.5% |
+| Trimmed, 192 fresh sequences (8 groups, paired) | 0.1533 / 0.00478 | 0.1492 / 0.00458 | -2.65% (SE 0.04) / -4.0% (SE 0.4) |
+| Trimmed, training text (4 groups) | 0.1502 / 0.00432 | 0.1461 / 0.00411 | -2.7% / -4.8% |
+
+- Against the prediction written before the run (4% to 8%; under 3% would say more steps are not a lever):
+  attention-pattern KL is under 3% on every reading, next-token KL is at 3.5% to 4%. Doubling the training of this
+  design buys about 3% / 4%. From 10M to 100M the same design gained 8.4% / 8.6% per doubling, so the returns have
+  fallen by more than half within one more doubling.
+- What it shows: length is a weak lever for this design at this size. What it does not: the schedule stretches
+  with the run, so this is not the 100M run continued; one seed.
+- It is the lowest row so far (0.152 / 0.0051 on the held-out documents, 0.149 / 0.0046 on fresh text), at twice
+  the training of every other row, so it is quoted with its length and not as a like-for-like "best".
+- No further runs of this kind (see the 16:23 entry).
