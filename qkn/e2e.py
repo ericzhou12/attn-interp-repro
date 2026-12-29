@@ -122,18 +122,19 @@ def e2e_losses(model, layer: int, qn, kn, ids: torch.Tensor, positions: torch.Te
             "out": F.mse_loss(out_s.float(), out_n.float()) / out_n.float().var()}
 
 
-def trainable(mod, which: str) -> list[nn.Parameter]:
+def trainable(mod, which: str, bias: bool = True) -> list[nn.Parameter]:
     """The parameters of one neuron module that ``--train`` trains, with requires_grad set to match.
 
     dec: the output side only (D, g, and c if there is one); the encoder and the biases are frozen, so which
          neurons fire on which tokens cannot change.
     all: every parameter that trains in train.py (a frozen shared projection P stays frozen), the router of
-         ``--experts`` included (without train.py's balance term)."""
+         ``--experts`` included (without train.py's balance term). With ``bias=False`` the biases are left out and
+         frozen to the gradient, for ``--cap-mode control``, where a CapController moves them instead."""
     if which not in ("dec", "all"):
         raise ValueError(f"--train must be dec or all, got {which}")
     out = [mod.D, mod.g] + ([mod.c] if mod.out_bias else [])
     if which == "all":
-        out = mod.encoder_params() + [mod.b] + out + mod.router_params()
+        out = mod.encoder_params() + ([mod.b] if bias else []) + out + mod.router_params()
     keep = {id(p) for p in out}
     for p in mod.parameters():
         p.requires_grad_(id(p) in keep)

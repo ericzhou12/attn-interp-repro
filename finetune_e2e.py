@@ -3,6 +3,7 @@
     python finetune_e2e.py RUN_DIR --cache DIR --out OUT_DIR [--ckpt ckpt_last.pt] [--tokens 2e6] [--batch 2]
         [--lr 1e-4] [--train dec|all] [--w-e2e 1.0] [--w-attn 1.0] [--w-out 1.0] [--w-rate 100]
         [--kl-positions 256] [--eval-every 0.5e6] [--seed 0] [--device auto]
+        [--cap-mode penalty|control] [--cap-gain 0.02] [--warmup TOKENS]
 
 train.py fits the neurons to their own layer only (attention pattern and block output). This continues from one
 of its checkpoints with one more term: the KL between the original model's next-token distribution and the
@@ -18,7 +19,33 @@ are the normed residual stream, and the residual stream itself is needed. See qk
 
 --train dec (default) trains the output side only (D, g, and c if the run has one). The encoder and the biases
 are frozen, so which neurons fire on which tokens is unchanged and no rate penalty is needed. --train all trains
-every neuron parameter in its plain (folded) form, with the rate penalty; a pinned run is not re-standardised.
+every neuron parameter in its plain (folded) form: W, S (--lateral), D, g, the biases, and whatever else train.py
+trains. A pinned run is not re-standardised.
+
+How --train all holds the firing cap:
+  --cap-mode penalty (default): train.py's per-batch rate penalty, weight --w-rate, on the biases' gradient too.
+      At 2 sequences per step its estimate of each neuron's rate is noisy, which pushes neurons under the cap.
+  --cap-mode control: train.py's CapController (qkn/neurons.py), gain --cap-gain. The biases get no gradient and
+      are not in the optimizer; after every step each one is moved so its neuron fires on the cap's share of the
+      batch's tokens on average. The rate penalty is printed only.
+
+Standardising. A checkpoint holds the folded form of a pinned run (train.py save_ckpt): W and b already include
+the standardising, and a --lateral run's first pass reads lat_scale * W x + lat_shift + b with those two fixed.
+The fine-tune trains that plain form as it is and does not restore per-batch standardising: the training forward
+pass is then the very function that is evaluated and saved (no batch statistics, which at 2 sequences per step
+would make the firing of every neuron jitter between batches), a zero learning rate changes nothing, and the
+result is saved in the same form as any train.py checkpoint. The controller works on unpinned neurons by keeping
+each bias in units of its neuron's running spread (CapController's unpinned rule). What is lost: the first pass's
+scale and shift stay fixed while W and S move, and the gradient no longer flows through batch statistics.
+
+Learning rate: linear warmup over --warmup tokens (default 5% of the run), then cosine down to zero; the peak is
+--lr. A run started from a finished, cooled-down layer has no use for a long flat phase, and Adam needs a few dozen
+steps to estimate its gradient scales before full-size steps.
+
+With --lr 0 the final evaluation is compared with the run's own last one ("zero_lr_check" in results.json). Nothing
+trains then, so with --cap-mode penalty or --train dec the numbers must reproduce (else the script exits with an
+error); with --cap-mode control the controller still moves the biases, and the check reports by how much that alone
+changes the numbers.
 """
 from __future__ import annotations
 
@@ -35,7 +62,7 @@ from qkn.attn import block_inputs
 from qkn.cache import ActCache
 from qkn.e2e import e2e_losses, kl_positions, trainable
 from qkn.metrics import evaluate
-from qkn.neurons import key_cap, rate_cap_penalty
+from qkn.neurons import CAP_GAIN, CapController, key_cap, rate_cap_penalty
 from train import build_from_args, load_model, lr_factor, pick_device, save_ckpt, tilde, write_results
 
 SKIP = 32  # the next-token term uses positions from here on, like the evaluation's pattern KL
@@ -43,9 +70,16 @@ COMPARE = ("kl_attn_pattern", "kl_next_token", "attn_output_nmse")
 INIT_TOL = 0.01  # relative; the first evaluation must reproduce the run's own last one this closely
 
 
-def schedule(step: int, total: int) -> float:
-    """5% linear warmup, then cosine to zero."""
-    return lr_factor(step, total, warmup=0.05, cooldown=0.95)
+def schedule(step: int, total: int, warmup: float = 0.05) -> float:
+    """Linear warmup over the first ``warmup`` share of the steps, then cosine to zero."""
+    return lr_factor(step, total, warmup=warmup, cooldown=1 - warmup)
+
+
+def warmup_share(args, total: int, per_step: int) -> float:
+    """--warmup in tokens as a share of the run's steps (default 5%), at most half of it."""
+    if args.warmup is None:
+        return 0.05
+    return min(args.warmup / (total * per_step), 0.5)
 
 
 def parse(argv=None) -> argparse.Namespace:
@@ -66,7 +100,25 @@ def parse(argv=None) -> argparse.Namespace:
     ap.add_argument("--eval-every", type=float, default=0.5e6, help="tokens between evaluations")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default="auto")
-    return ap.parse_args(argv)
+    ap.add_argument("--cap-mode", default="penalty", choices=["penalty", "control"],
+                    help="--train all: hold the cap with the rate penalty (penalty) or with train.py's controller, "
+                         "which moves the biases after every step and gives them no gradient (control)")
+    ap.add_argument("--cap-gain", type=float, default=None,
+                    help=f"with --cap-mode control: the controller's gain (default {CAP_GAIN:g}, as in train.py)")
+    ap.add_argument("--warmup", type=float, default=None,
+                    help="tokens of linear learning-rate warmup before the cosine decay (default: 5%% of --tokens)")
+    args = ap.parse_args(argv)
+    if args.cap_mode == "control" and args.train != "all":
+        ap.error("--cap-mode control needs --train all (with --train dec the biases and the encoder are frozen)")
+    if args.cap_gain is not None and args.cap_mode != "control":
+        ap.error("--cap-gain needs --cap-mode control")
+    if args.warmup is not None and args.warmup < 0:
+        ap.error("--warmup must be at least 0")
+    if args.lr < 0:
+        ap.error("--lr must be at least 0")
+    if args.cap_mode == "control" and args.cap_gain is None:
+        args.cap_gain = CAP_GAIN  # so the run records the value it used
+    return args
 
 
 def append_log(args, run_args: dict, log: dict, out: Path) -> None:
@@ -88,15 +140,33 @@ def append_log(args, run_args: dict, log: dict, out: Path) -> None:
              f"attention-pattern KL + {args.w_out:g} x block-output NMSE"
              + (f" + {args.w_rate:g} x rate cap {run_args['rate_cap']:g}"
                 + (f" (keys {run_args['rate_cap_k']:g})" if run_args.get("rate_cap_k") is not None else "")
-                if args.train == "all" else "")
+                if args.train == "all" and args.cap_mode == "penalty" else "")
+             + (f"; cap {run_args['rate_cap']:g}"
+                + (f" (keys {run_args['rate_cap_k']:g})" if run_args.get("rate_cap_k") is not None else "")
+                + f" held by the controller, gain {args.cap_gain:g}, biases not trained by gradient"
+                if args.cap_mode == "control" else "")
              + f"; lr {args.lr:g}, batch {args.batch}, {log['trainable_params']} parameters trained\n"
              f"- data: token ids of `{c['dir']}`, {last['train_tokens'] / 1e6:.2f}M training tokens "
              f"({c['epochs']:.3f} epochs over {c['unique_tokens'] / 1e6:.2f}M), {last['tokens']} held-out tokens\n"
              f"- {toy}before: {nums(first)}\n- {toy}after: {nums(last)}\n"
-             f"- speed: {log['tokens_per_second']:.0f} training tokens/s on {log['device']}\n"
+             + (f"- zero learning rate: final evaluation against the run's own last one (relative): "
+                + ", ".join(f"{k} {v:+.2e}" for k, v in log["zero_lr_check"].items()) + "\n"
+                if "zero_lr_check" in log else "")
+             + f"- speed: {log['tokens_per_second']:.0f} training tokens/s on {log['device']}\n"
              f"- results: `{out / 'results.json'}`\n")
     with path.open("a") as f:
         f.write(tilde(entry))
+
+
+def zero_lr_check(args, log: dict, want: dict) -> None:
+    """With --lr 0: the final evaluation against ``want`` (the run's own last one), relative, into
+    log["zero_lr_check"]."""
+    last = log["evals"][-1]
+    keys = COMPARE + ("q_firing_rate_mean", "k_firing_rate_mean")
+    gap = log["zero_lr_check"] = {k: last[k] / want[k] - 1 for k in keys if k in want and want[k]}
+    print("--lr 0: final evaluation against the run's own last one (relative): "
+          + ", ".join(f"{k} {v:+.2e}" for k, v in gap.items())
+          + ("; the controller still moved the biases" if args.cap_mode == "control" else ""))
 
 
 def main(argv=None) -> None:
@@ -117,7 +187,8 @@ def main(argv=None) -> None:
     _, qn, kn = build_from_args(model, run_args)
     qn.load_state_dict(ck["qn"]); kn.load_state_dict(ck["kn"])
     qn.to(dev); kn.to(dev)
-    params = trainable(qn, args.train) + trainable(kn, args.train)
+    control = args.cap_mode == "control"
+    params = trainable(qn, args.train, bias=not control) + trainable(kn, args.train, bias=not control)
     n_trained = sum(p.numel() for p in params)
     held = cache.heldout
     per_step = args.batch * cache.seq_len
@@ -125,7 +196,7 @@ def main(argv=None) -> None:
     if total < 1:
         raise SystemExit(f"--tokens {args.tokens:g} is less than one step of {per_step} tokens")
     out.mkdir(parents=True, exist_ok=True)
-    variant = f"{run_args.get('variant', 'baseline')}+e2e_{args.train}"
+    variant = f"{run_args.get('variant', 'baseline')}+e2e_{args.train}" + ("_capctl" if control else "")
     ft = {k: tilde(v) if isinstance(v, str) else v for k, v in vars(args).items()}
     print(f"device={dev}  {run_args['model']} layer {layer}, from {tilde(run / args.ckpt)} ({variant}); "
           f"training {n_trained:,} parameters ({args.train}); {total} steps of {args.batch} x {cache.seq_len} tokens")
@@ -168,6 +239,12 @@ def main(argv=None) -> None:
                             weight_decay=0.0)
     gen = torch.Generator().manual_seed(args.seed)
     rate_cap, rate_cap_k = run_args["rate_cap"], key_cap(run_args)  # the query and the key neurons' caps
+    if control:  # the biases move only through the controllers (checked in tests/test_finetune_capctl.py)
+        try:
+            ctl = [CapController(m, cap, args.cap_gain) for m, cap in ((qn, rate_cap), (kn, rate_cap_k))]
+        except ValueError as err:
+            raise SystemExit(str(err))
+    warm = warmup_share(args, total, per_step)
     next_eval = args.eval_every
     t0 = time.time()
     for step, (rows, ids) in enumerate(cache.shuffled_ids(args.batch, total, args.seed)):
@@ -184,21 +261,29 @@ def main(argv=None) -> None:
         pos = kl_positions(ids.shape[0], ids.shape[1], args.kl_positions, SKIP, gen).to(dev)
         terms = e2e_losses(model, layer, qn, kn, ids, pos)
         loss = args.w_e2e * terms["e2e"] + args.w_attn * terms["attn"] + args.w_out * terms["out"]
-        if args.train == "all":
+        if args.train == "all" and not control:
             terms["rate"] = rate_cap_penalty(qn.last_pre, rate_cap) + rate_cap_penalty(kn.last_pre, rate_cap_k)
             loss = loss + args.w_rate * terms["rate"]
-        f = schedule(step, total)
+        elif control:  # printed only
+            with torch.no_grad():
+                terms["rate"] = rate_cap_penalty(qn.last_pre, rate_cap) + rate_cap_penalty(kn.last_pre, rate_cap_k)
+        f = schedule(step, total, warm)
         for gp in opt.param_groups:
             gp["lr"] = gp["base_lr"] * f
         opt.zero_grad(set_to_none=True)
         loss.backward()
         opt.step()
+        if control:
+            batch_rates = [c.step() for c in ctl]
         seen = (step + 1) * per_step
         log["tokens_per_second"] = seen / (time.time() - t0)
         if step % 10 == 0 or step == total - 1:
             print(f"step {step}/{total} tok {seen / 1e6:.3f}M  "
                   + "  ".join(f"{k} {v.item():.5f}" for k, v in terms.items())
-                  + f"  lr {args.lr * f:.2e}  {log['tokens_per_second']:.0f} tok/s", flush=True)
+                  + f"  lr {args.lr * f:.2e}  {log['tokens_per_second']:.0f} tok/s"
+                  + ("  batch rate mean/max Q {:.4f}/{:.4f} K {:.4f}/{:.4f}".format(
+                      *(v for r in batch_rates for v in (r.mean().item(), r.max().item()))) if control else ""),
+                  flush=True)
         if seen >= next_eval or step == total - 1:
             next_eval += args.eval_every
             t_eval = time.time()
@@ -206,8 +291,15 @@ def main(argv=None) -> None:
             save_ckpt(qn, kn, ck_args, out / "ckpt_last.pt")
             write_results(out, log)
             t0 += time.time() - t_eval  # tokens/s counts training time only
+    if args.lr == 0:
+        # against the run's results.json when the checkpoint is the one it describes, else against the first evaluation
+        zero_lr_check(args, log, stored["evals"][-1] if args.ckpt == "ckpt_last.pt" else log["evals"][0])
     write_results(out, log)
     append_log(args, run_args, log, out)
+    if "zero_lr_check" in log and args.cap_mode != "control" and any(
+            abs(v) > INIT_TOL for v in log["zero_lr_check"].values()):
+        raise SystemExit("with --lr 0 nothing trains, yet the final evaluation does not reproduce the run's own "
+                         f"(more than {INIT_TOL:.0%} off)")
     print(f"done. results in {tilde(out / 'results.json')}")
 
 
