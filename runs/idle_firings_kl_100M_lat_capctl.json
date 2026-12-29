@@ -1,0 +1,138 @@
+{
+  "toy": false,
+  "model": "Qwen/Qwen3-1.7B",
+  "layer": 12,
+  "run": "runs/kl_100M/lat_capctl",
+  "ckpt": "ckpt_trimmed.pt",
+  "heldout_docs": 24,
+  "kl_attn_pattern": 0.15725467901816736,
+  "query_firings": 6789934,
+  "query_firing_per_token": 17.824717531922044,
+  "idle_threshold": 0.01,
+  "share_moving_less_than": {
+    "0.001": 0.012899978114662087,
+    "0.01": 0.13051849988527134,
+    "0.05": 0.6495316449320421
+  },
+  "moved": {
+    "p10": 0.007709846831858158,
+    "p25": 0.018597733229398727,
+    "p50": 0.03645383566617966,
+    "p75": 0.06264148652553558,
+    "p90": 0.09881842881441116
+  },
+  "benefit": {
+    "p10": -0.00947706401348114,
+    "p25": -0.0011706352233886719,
+    "p50": 0.0037326847668737173,
+    "p75": 0.016467269510030746,
+    "p90": 0.042365044355392456
+  },
+  "share_with_no_benefit": 0.311735872543091,
+  "share_of_benefit_from_top_tenth": 0.6163683857610861,
+  "share_of_benefit_from_top_half": 0.9824753600890629,
+  "rows_parked": {
+    "share_of_firings": 0.010499365678664918,
+    "idle_share_in_parked_rows": 0.460288960583532,
+    "idle_share_in_other_rows": 0.12701938069646196
+  },
+  "idle_share_per_neuron": {
+    "p10": 0.08449004224502112,
+    "p25": 0.10146699266503667,
+    "p50": 0.12404371584699453,
+    "p75": 0.15283018867924528,
+    "p90": 0.18917237087741132
+  },
+  "per_head_idle_share": [
+    0.1873642466116937,
+    0.10612939430143731,
+    0.09483042100167158,
+    0.09788195928479843,
+    0.15368875780049696,
+    0.20865027020227792,
+    0.12227173030347051,
+    0.13628116836855853,
+    0.09605091546635688,
+    0.13941779417794178,
+    0.1256255482834123,
+    0.15247667478999094,
+    0.1059859598492917,
+    0.12092015713154108,
+    0.12156845179860865,
+    0.12410141160931064
+  ],
+  "removed_at_once": [
+    {
+      "share": 0.1,
+      "ranked_by": "least moved",
+      "kl_attn_pattern": 0.15872042342550563,
+      "against_as_trained": 0.009320831764687565
+    },
+    {
+      "share": 0.1,
+      "ranked_by": "least benefit",
+      "kl_attn_pattern": 0.15640528557019215,
+      "against_as_trained": -0.00540138743901597
+    },
+    {
+      "share": 0.1,
+      "ranked_by": "random",
+      "kl_attn_pattern": 0.18511922250934154,
+      "against_as_trained": 0.1771937322637951
+    },
+    {
+      "share": 0.2,
+      "ranked_by": "least moved",
+      "kl_attn_pattern": 0.1659998916246173,
+      "against_as_trained": 0.05561177995498401
+    },
+    {
+      "share": 0.2,
+      "ranked_by": "least benefit",
+      "kl_attn_pattern": 0.17905043721517055,
+      "against_as_trained": 0.13860165136634928
+    },
+    {
+      "share": 0.2,
+      "ranked_by": "random",
+      "kl_attn_pattern": 0.22107649064591695,
+      "against_as_trained": 0.40585000094258783
+    },
+    {
+      "share": 0.3,
+      "ranked_by": "least moved",
+      "kl_attn_pattern": 0.1786987189302703,
+      "against_as_trained": 0.13636503566056413
+    },
+    {
+      "share": 0.3,
+      "ranked_by": "least benefit",
+      "kl_attn_pattern": 0.19944849313384858,
+      "against_as_trained": 0.2683151584367587
+    },
+    {
+      "share": 0.3,
+      "ranked_by": "random",
+      "kl_attn_pattern": 0.269041327076538,
+      "against_as_trained": 0.7108637323628133
+    },
+    {
+      "share": 0.5,
+      "ranked_by": "least moved",
+      "kl_attn_pattern": 0.23326851177566285,
+      "against_as_trained": 0.4833804197884233
+    },
+    {
+      "share": 0.5,
+      "ranked_by": "least benefit",
+      "kl_attn_pattern": 0.2504882262054125,
+      "against_as_trained": 0.5928824997091122
+    },
+    {
+      "share": 0.5,
+      "ranked_by": "random",
+      "kl_attn_pattern": 0.43142417785832343,
+      "against_as_trained": 1.7434743471670036
+    }
+  ]
+}
