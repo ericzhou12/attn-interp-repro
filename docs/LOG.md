@@ -3229,3 +3229,66 @@ applied to the main checkout by the main session; `tests/test_finetune_capctl.py
 - It is the lowest row so far (0.152 / 0.0051 on the held-out documents, 0.149 / 0.0046 on fresh text), at twice
   the training of every other row, so it is quoted with its length and not as a like-for-like "best".
 - No further runs of this kind (see the 16:23 entry).
+
+### 2026-12-28: end-to-end fine-tune, Qwen/Qwen3-1.7B layer 12, --train all, seed 0
+
+- command: `python finetune_e2e.py runs/kl_100M/lat_capctl --cache ~/.cache/qkn/Qwen3-1.7B_L12 --out runs/e2e/all_capctl_lr5e-5 --train all --cap-mode control --lr 5e-5 --warmup 1e5 --tokens 2e6 --eval-every 0.5e6 --w-e2e 50 --device mps`
+- from: `runs/kl_100M/lat_capctl/ckpt_last.pt` (pinqk_capctl_lat+e2e_all_capctl)
+- loss: 50 x next-token KL at 256 positions per sequence + 1 x attention-pattern KL + 1 x block-output NMSE; cap 0.07 held by the controller, gain 0.02, biases not trained by gradient; lr 5e-05, batch 2, 14945280 parameters trained
+- data: token ids of `~/.cache/qkn/Qwen3-1.7B_L12`, 2.00M training tokens (0.125 epochs over 16.00M), 24576 held-out tokens
+- before: kl_next_token 0.005387, kl_attn_pattern 0.1547, attn_output_nmse 0.08359, q_neurons_active_per_token 18.2, k_neurons_active_per_token 18.13, q_dead_fraction 0, k_dead_fraction 0
+- after: kl_next_token 0.005601, kl_attn_pattern 0.1614, attn_output_nmse 0.08799, q_neurons_active_per_token 17.85, k_neurons_active_per_token 17.82, q_dead_fraction 0, k_dead_fraction 0
+- speed: 337 training tokens/s on mps
+- results: `runs/e2e/all_capctl_lr5e-5/results.json`
+
+### 2026-12-28: reading of the end-to-end fine-tune of every neuron parameter: 5% worse (21:56)
+
+The run's own entry is above (`runs/e2e/all_capctl_lr5e-5`, 19:15 to 21:01): 2M tokens from the best 100M run
+(`runs/kl_100M/lat_capctl`), every neuron parameter trained, loss 50 x next-token KL + the two local terms, lr 5e-5
+after a 0.1M-token warmup, 2 sequences per step, the controller holding the cap. Read from 21:01 to 21:52 with
+
+- `bash scripts/read_run.sh runs/e2e/all_capctl_lr5e-5 ~/.cache/qkn/Qwen3-1.7B_L12 e2e_all_capctl_lr5e-5`
+- `python analysis/seen_vs_unseen.py runs/e2e/all_capctl_lr5e-5 --cache ~/.cache/qkn/Qwen3-1.7B_L12_32M --ckpt ckpt_trimmed.pt --groups 8 --fresh --out runs/e2e/all_capctl_lr5e-5/rows_fresh.json`
+
+- Start check: the first evaluation reproduces the run it started from exactly (relative differences 0), so the
+  fine-tune's forward pass is the layer that was saved.
+- As trained, on the held-out documents at 0 / 0.5M / 1M / 1.5M / 2M tokens: next-token KL 0.00539, 0.00550,
+  0.00542, 0.00548, **0.00560**; attention-pattern KL 0.1547, 0.1581, 0.1573, 0.1585, **0.1614**; firing per token
+  18.20 / 18.13 at the start, 17.85 / 17.82 at the end. Worse from the first evaluation on.
+
+| Trimmed to the cap (attention-pattern KL / next-token KL) | The run it started from | Fine-tuned | Change |
+|---|---|---|---|
+| 24 held-out documents | 0.1573 / 0.00548 | 0.1654 / 0.00575 | +5.2% / +5.0% |
+| 192 fresh sequences (8 groups, paired) | 0.1541 / 0.00478 | 0.1620 / 0.00501 | +5.09% (SE 0.08) / +4.96% (SE 0.28) |
+| Training text (4 groups, paired) | 0.1499 / 0.00425 | 0.1580 / 0.00438 | +5.4% (SE 0.1) / +3.1% (SE 1.3) |
+| Neurons firing per token after the trim, queries / keys | 17.50 / 17.45 | 16.97 / 16.98 | -3.0% / -2.7% |
+
+- Against the expectation written before the run (next-token KL lower, attention-pattern KL level or slightly
+  higher): wrong on next-token KL. Both numbers are 5% higher, in every one of the 8 fresh groups (+4.8% to +5.4%
+  and +4.1% to +6.4%). Block-output error is 6.2% higher (0.0847 to 0.0899 on fresh text).
+- Part of the loss is firing. On 200 training sequences the fine-tuned layer has more neurons well over the cap:
+  16.0% of query neurons and 12.1% of key neurons fire more than 1.1 times the cap, against 6.0% and 4.0% in the
+  run it started from, and the highest rate is 10.5% against 8.6%. So at 2 sequences per step the controller held
+  single neurons less tightly than at the 8 of ordinary training. The trim then took off more firing (5.0% of the
+  query firing against 3.7%), and with the slightly lower firing as trained that leaves 2.9% fewer neurons firing
+  than the base run. By the firing-count line (exponent -0.47 to -0.49) that accounts for about 1.4 points. About
+  3.5% of the loss is at equal firing.
+- How far the parameters moved (norm of the change over norm of the start, queries / keys): input weights 3.4% /
+  3.7%, write directions 0.6% / 0.6%, second-pass matrix 0.8% / 0.9%, gains 0.09% / 0.08%, biases 15% / 14%
+  (mean change 0.25 on a mean size of 1.7; the controller alone moves them). The scale and shift of the first
+  pass stay fixed by design.
+- What it shows: this fine-tune makes the layer worse on every measure, on new text and on the text the cache
+  holds. With the three output-side fine-tunes logged earlier today (worse at lr 1e-3, no change at lr 1e-4, 0.9%
+  better at lr 5e-5) that is four fine-tune settings and no gain worth having.
+- What it does not show: why, because no control was run. Three candidates, none separated: step noise at 2
+  sequences per step moving a cooled-down layer off its optimum (what the lr 1e-3 output-side run showed); the
+  controller's own noise at this batch size (the wider spread of rates above is measured, its share of the 3.5%
+  is not); the next-token term pulling against the two local terms. The same command with `--lr 0` would give the
+  controller alone (about 25 minutes per 0.5M tokens) and with `--w-e2e 0` the fine-tune without the next-token
+  term (about 100 minutes). Neither was run: the rule written beforehand owed a control only to a gain, and Eric
+  had asked for this run and then to finish.
+- Next-token KL on training text rose less (+3.1%) than on fresh text (+5.0%), but with 4 groups the difference
+  (1.9 points, SE 1.3) is not distinguishable from none.
+- Reading: a short end-to-end fine-tune at 2 sequences per step is not a lever on this machine, for the output side
+  or for the whole layer. The version this does not test is training with the next-token term from the start at a
+  full batch; at 337 tokens per second that is about 80 hours per 100M tokens here. Shelved.

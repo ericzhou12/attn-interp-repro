@@ -1,6 +1,6 @@
 # Report: query and key neurons on one layer of Qwen3-1.7B
 
-Last updated: 2026-12-28 19:19.
+Last updated: 2026-12-28 21:56.
 
 **Change of goal, 17:15.** The aim is now the lowest KL to the base model at the post's 7% cap, not a
 smaller layer. That work is in "Lowering the KL (the current goal)". The size figures below are relative to one layer's query and key matrices: the full
@@ -31,6 +31,11 @@ Every number below is from the real Qwen3-1.7B weights unless it is marked toy.
   re-read, 2.8% / 8.6% for the best run, and that does not carry over to new text. See part 8. A run of the
   best design at twice the length (200M token-steps) ends 2.7% / 4.0% lower than the 100M run with the cap enforced
   (0.152 / 0.0051 on the held-out documents, 0.149 / 0.0046 on fresh text), so length is a weak lever. See part 9.
+- **Fine-tuning the finished layer on the model's final output made it worse.** A short stage that trains every
+  neuron parameter against next-token KL itself, through the rest of the model, left the best run 5% worse on
+  both numbers with the cap enforced (0.162 / 0.0050 against 0.154 / 0.0048 on fresh text). With the three
+  output-side fine-tunes before it, that is four settings and no gain. No control was run, so the cause is
+  open. See part 9.
 - **The gains are a trade against how readable a score is, and that has not been settled.** Every row here is at
   the same 7% cap, but the better designs use more of it and combine neurons in a more tangled way: 240 neuron
   pairs carry 80% of a strong attention link in the plain run, 354 with standardising, 434 in the best design.
@@ -145,7 +150,7 @@ Every number below is from the real Qwen3-1.7B weights unless it is marked toy.
 | The best design at 200M token-steps (32M cache) | **Done: 2.7% / 4.0% lower** than the matched 100M run on fresh text, cap enforced (0.149 / 0.0046). Expected beforehand: 4% to 8%. Length is a weak lever; no more runs of this kind (part 9) |
 | Ideas checked against saved results before building (2026-12-28) | **Done: five dropped.** Moving neurons between heads, aiming at the worst rows, a wider space per head, query neurons that see the context's keys, an even number of firing neurons per token (part 9) |
 | A per-head sharpness correction | **Done, no gain.** The best scale is exactly 1.0 for every head |
-| End-to-end fine-tuning stage (`finetune_e2e.py`) | **Done, no gain.** A gentle fine-tune of the output side moved next-token KL by 1%; a faster one made both numbers worse. Shelved |
+| End-to-end fine-tuning stage (`finetune_e2e.py`) | **Done, no gain.** A gentle fine-tune of the output side moved next-token KL by 1%; a faster one made both numbers worse. Fine-tuning every neuron parameter of the best run (2M tokens, the controller holding the cap) made both numbers 5% worse with the cap enforced; no control run, cause open (part 9). Shelved |
 | Which heads the standardised run improves | **Done.** All 16, by 20% to 29% |
 | What the lower KL costs in sparsity | **Done.** 354 pairs behind a strong link against 240 (post: 322); cancellation 1.60 against 1.46 (post: 1.60) |
 | A constant vector per head, 10M screens | **Done.** 10% / 12% better for the plain design, 3% / 2% worse for the standardised one. Not a route to a lower best KL |
@@ -1192,7 +1197,8 @@ again, 100M token-steps, seed 0, 7% cap, trained on a cache of 32M tokens in pla
   design gained 8.4% / 8.6% per doubling; I expect 4% to 8% from this one, and under 3% would say more steps
   are not a lever for this design at this size. Result: part 9.
 
-**9. Twice the length, and five ideas checked against the data before building** (2026-12-28).
+**9. Twice the length, five ideas checked against the data before building, and a fine-tune through the rest of
+the model** (2026-12-28).
 
 *Twice the length* (`runs/kl_200M/lat_capctl_32M`, 13:07 to 16:55, against `runs/kl_100M/lat_capctl_32M`, the same
 in everything but length; both trimmed to the cap, firing 17.7 / 17.5 per token in both):
@@ -1237,6 +1243,34 @@ in everything but length; both trimmed to the cap, firing 17.7 / 17.5 per token 
 - What these checks cannot show: none of them retrains anything. They say where the trained layer has no slack,
   not what a layer trained under a different rule would do.
 
+*A fine-tune through the rest of the model* (`runs/e2e/all_capctl_lr5e-5`, 19:15 to 21:01, read by 21:52). The
+local training never sees what the model does with the layer's output. This stage does: it starts from the best
+100M run and trains every neuron parameter for 2M tokens on next-token KL itself (weight 50) plus the two local
+terms, at a low learning rate (5e-5), 2 sequences per step, with the controller holding the cap. The idea is known
+from sparse-autoencoder work (end-to-end dictionary learning). Expected beforehand: next-token KL lower,
+attention-pattern KL level or slightly higher.
+
+| Cap enforced | The run it started from | Fine-tuned | Change |
+|---|---|---|---|
+| 24 held-out documents | 0.1573 / 0.00548 | 0.1654 / 0.00575 | +5.2% / +5.0% |
+| 192 fresh sequences, paired | 0.1541 / 0.00478 | 0.1620 / 0.00501 | +5.1% (SE 0.08) / +5.0% (SE 0.3) |
+| Neurons firing per token, queries / keys | 17.50 / 17.45 | 16.97 / 16.98 | -3.0% / -2.7% |
+
+- **Both numbers are 5% worse, in every one of the 8 fresh groups.** The expectation was wrong on next-token KL.
+  The first evaluation reproduced the starting run exactly, so this is the fine-tune and not a loading error, and
+  the numbers were already worse at the first check, a quarter of the way in.
+- **About 1.4 points of the 5 are firing.** At 2 sequences per step the controller held single neurons less
+  tightly than in ordinary training (16% of query neurons more than a tenth over the cap, against 6%), so
+  enforcing the cap took off more firing and left 2.9% fewer neurons firing. About 3.5% is a loss at equal firing.
+- **Why is not known, because no control was run.** Three candidates: noisy steps at 2 sequences each moving a
+  finished layer off its optimum (what the fast output-side fine-tune of part 6 showed), the controller's noise at
+  this batch size, or the next-token term pulling against the local terms. The same fine-tune with the learning
+  rate at zero (the controller alone, about 25 minutes) or without the next-token term (about 100 minutes) would
+  separate them. Neither was run; a control was planned only for a gain.
+- What it shows: with the three output-side settings of part 6, four short fine-tunes and no gain, so this stage is
+  not a lever at 2 sequences per step. What it does not: whether training with the next-token term from the start,
+  at a full batch, would help. At 337 tokens per second that is about 80 hours per 100M tokens on this machine.
+
 *The trade-off behind the whole section* (Eric's point, 2026-12-28). The cap is the same 7% in every row, but a
 design that fills the cap, or that makes neurons cancel each other, gives denser scores:
 
@@ -1258,7 +1292,8 @@ Built on 2026-12-27: `finetune_e2e.py`, a fine-tuning stage that trains on the m
 directly (end-to-end, known from sparse-autoencoder work). It targets next-token KL itself and needs the
 whole model in the loop, so it is slow (about 700 tokens per second here, against 16,700 for ordinary
 training) and is used as a short stage after ordinary training. Its first GPU run reproduced the starting
-numbers exactly; the two real runs are in the table in part 6 (no gain).
+numbers exactly; the two real runs of the output side are in the table in part 6 (no gain), and the run of every
+neuron parameter is in part 9 (5% worse).
 
 ## How this differs from the post
 

@@ -53,7 +53,9 @@ post's rows. Training the same design on 32M cached tokens in place of 16M did n
 larger sample of fresh text), so the repetition is not what limits it. That larger sample also shows that the 24 held-out
 documents are harder than typical text: on 192 sequences it never read, the last row scores 0.0047 / 0.154. The order of
 the rows is the same on both. Training it twice as long (200M token-steps) lowers both numbers by about 3% and 4%
-(0.0051 / 0.152 held-out, 0.0046 / 0.149 on the fresh sequences), so length is a weak lever. The gains above are a
+(0.0051 / 0.152 held-out, 0.0046 / 0.149 on the fresh sequences), so length is a weak lever. A short fine-tune of the
+finished layer on next-token KL itself, through the rest of the model (`finetune_e2e.py --train all`), made both numbers
+about 5% worse with the cap enforced; no control was run, so the cause is open. The gains above are a
 trade against how readable a score is (the pair counts just given), and whether the second design is better at equal
 readability has not been measured. See "Lowering the KL" in `docs/REPORT.md`. The plain 7% rows are 42% and 27% above the post's row, and the
 5% row is 42% and 25% above its row. So the level does not reproduce, but the step from one row to the other does:
@@ -208,7 +210,8 @@ moving the biases after every step (they then get no gradient). The learning rat
 then falls to zero on a cosine. The first evaluation must reproduce the run's own last one, and with `--lr 0` so must
 the final one (under the controller it is only reported, because the controller still moves the biases).
 The output folder is laid out like a `train.py` run, so the analysis scripts read it; its checkpoint keeps the source
-run's args, with the fine-tune's settings under `finetune_e2e`.
+run's args, with the fine-tune's settings under `finetune_e2e`. No fine-tune has helped so far: three settings of the
+output side changed next-token KL by -1% to +4%, and one of the whole layer by +5% (`docs/REPORT.md`, parts 6 and 9).
 
 ## Explainer and figures
 

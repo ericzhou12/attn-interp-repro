@@ -1,0 +1,32 @@
+{
+  "run": "runs/e2e/all_capctl_lr5e-5",
+  "ckpt": "ckpt_trimmed.pt",
+  "sequences_per_group": 24,
+  "unseen": {
+    "kl_attn_pattern": 0.1654097648958365,
+    "kl_next_token": 0.005747567202585439,
+    "attn_output_nmse": 0.09037545571724574
+  },
+  "seen": [
+    {
+      "kl_attn_pattern": 0.15228734662135443,
+      "kl_next_token": 0.0038858046755194664,
+      "attn_output_nmse": 0.0844547829280297
+    },
+    {
+      "kl_attn_pattern": 0.15673965215682983,
+      "kl_next_token": 0.0048029241152107716,
+      "attn_output_nmse": 0.08409200174113114
+    },
+    {
+      "kl_attn_pattern": 0.15983702739079794,
+      "kl_next_token": 0.004468895902391523,
+      "attn_output_nmse": 0.08459411126871903
+    },
+    {
+      "kl_attn_pattern": 0.16307578732570013,
+      "kl_next_token": 0.004375483588470767,
+      "attn_output_nmse": 0.08656542375683784
+    }
+  ]
+}
