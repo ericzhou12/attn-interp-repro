@@ -97,16 +97,16 @@ toy, they say nothing about real models):
 Not yet verified:
 
 - Why this repo's numbers are worse than the post's.
-- How low the KL can go at the 7% cap. This is the current goal; nothing beyond the reproduction has been tried
-  for it yet (`docs/REPORT.md`, the last "Next").
+- How low the KL can go at the 7% cap. This is the current goal; the best so far is the last row of the table
+  above (`docs/REPORT.md`, "Lowering the KL"), and whether it is better at equal readability is not measured.
 - How far size can be traded for sparsity. In 10M-token-step runs, fidelity follows how many neurons fire per
   token, not how many there are: 128, 192 and 256 neurons with the full reader lie on one line, the frozen
   rank-64 reader sits about 20% above it, and doubling the firing cap to 14% improves either by about 30%
   (`docs/figures/firing_count.svg`). The frozen reader at a 10% cap equals the full design at the post's 7% cap
   in those short runs (0.379 / 0.0142 against 0.379 / 0.0141) at a third of the size, with 18 neurons firing per
   token instead of 12; at 14% it is better, with about three times as many neuron pairs behind each strong
-  attention link. No full-length run of that trade has finished, and nobody has read the neurons of a
-  looser-cap design.
+  attention link. Over a full run the 10% design ends 7% / 13.5% behind the full design (0.272 / 0.0100), and
+  nobody has read the neurons of a looser-cap design.
 - Whether a trained shared projection can be made to work. Two attempts failed (default and a third of the
   learning rate); neither had anything holding the projection's norm in place.
 - Whether the post's "layer 12" is 0- or 1-indexed. Default here is index 12; try `--layer 11` for the other
@@ -211,7 +211,8 @@ then falls to zero on a cosine. The first evaluation must reproduce the run's ow
 the final one (under the controller it is only reported, because the controller still moves the biases).
 The output folder is laid out like a `train.py` run, so the analysis scripts read it; its checkpoint keeps the source
 run's args, with the fine-tune's settings under `finetune_e2e`. No fine-tune has helped so far: three settings of the
-output side changed next-token KL by -1% to +4%, and one of the whole layer by +5% (`docs/REPORT.md`, parts 6 and 9).
+output side changed next-token KL by -1% to +4%, and one of the whole layer by +5% (`docs/REPORT.md`, "Lowering the KL";
+detail in `docs/REPORT_FULL.md`, parts 6 and 9 of the same section).
 
 ## Explainer and figures
 
@@ -268,7 +269,9 @@ and needs no model.
 | `qkn/` | The library: neurons and their init, the hand-written attention pass, cache reader, metrics, pair credits |
 | `analysis/` | Scripts that turn finished runs into figures and the explainer's data |
 | `docs/LOG.md` | Every run: command, model, data, numbers, date |
-| `docs/REPORT.md` | Results summary |
+| `docs/REPORT.md` | Results summary: the main result of every experiment and its caveats |
+| `docs/REPORT_FULL.md` | The long version of the report, with every table (frozen at 2026-12-28) |
+| `docs/POST.md` | The same results written as a post |
 | `docs/explainer/`, `docs/figures/` | The interactive page and the static charts |
 | `runs/` | One folder per run with `results.json` (checkpoints are not kept in git) |
 | `tests/`, `scripts/check.sh` | Tests on tiny random models; run the script before a commit |

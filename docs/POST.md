@@ -174,7 +174,7 @@ I would love to see the comparison that settles the trade-off: the best design a
 
 ## How to reproduce
 
-Everything runs on one Mac from the [repo](https://github.com/ericzhou12/attn-interp-repro). The full report with every table is `docs/REPORT.md` and every run with its command, data and numbers is in `docs/LOG.md`.
+Everything runs on one Mac from the [repo](https://github.com/ericzhou12/attn-interp-repro). A short report of every experiment is `docs/REPORT.md`, the full one with every table is `docs/REPORT_FULL.md`, and every run with its command, data and numbers is in `docs/LOG.md`.
 
 - Cache the layer's inputs once: `python cache_acts.py --tokens 16e6`
 - The plain reproduction: `python train.py --cache ~/.cache/qkn/Qwen3-1.7B_L12 --seed 0 --lr 6e-4`
