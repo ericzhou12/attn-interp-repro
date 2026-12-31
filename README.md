@@ -57,7 +57,7 @@ the rows is the same on both. Training it twice as long (200M token-steps) lower
 finished layer on next-token KL itself, through the rest of the model (`finetune_e2e.py --train all`), made both numbers
 about 5% worse with the cap enforced; no control was run, so the cause is open. The gains above are a
 trade against how readable a score is (the pair counts just given), and whether the second design is better at equal
-readability has not been measured. See "Lowering the KL" in `docs/REPORT.md`. The plain 7% rows are 42% and 27% above the post's row, and the
+readability has not been measured. See "Lowering the KL" in `docs/REPORT.md`. A shorter write-up of all the results, written as a post, is `docs/POST.md`. The plain 7% rows are 42% and 27% above the post's row, and the
 5% row is 42% and 25% above its row. So the level does not reproduce, but the step from one row to the other does:
 tightening the cap from 7% to 5% raises next-token KL by 19% in both, and attention-pattern KL by 17% here against 18.5%
 in the post. The two seeds agree to within 1%, so the gap is not run-to-run noise. The two seeds share more neurons before training than after
